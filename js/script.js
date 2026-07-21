@@ -1,7 +1,7 @@
 /**
  * ================================================
  *  UMKM Desa Rejomulyo – script.js
- *  Frontend logic: Auth, CRUD, Filter, UI
+ *  Frontend logic: Auth, CRUD, Filter, Cart, Pagination, Upload
  * ================================================
  */
 
@@ -12,6 +12,12 @@ let daftarProduk   = [];
 let produkTerfilter = [];
 let produkAktif    = null;  // produk yang dibuka di detail
 let hapusProdukId  = null;  // id produk yang akan dihapus
+
+// ── State Keranjang ──────────────────────────────────────────
+let keranjang = []; // [{produk: {...}, qty: N}]
+
+// ── State Pagination ─────────────────────────────────────────
+let halamanSekarang = 1;
 
 // ── API Base URL ─────────────────────────────────────────────
 const API = 'api.php';
@@ -40,6 +46,15 @@ function animasiCounter(el, target, durasi = 700) {
 function debounce(fn, delay) {
   let timer;
   return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), delay); };
+}
+
+// Normalisasi nomor WA di frontend
+function normalisasiWA(wa) {
+  wa = wa.replace(/\D/g, ''); // hapus non-digit
+  if (!wa) return '';
+  if (wa.startsWith('0')) wa = '62' + wa.slice(1);
+  if (!wa.startsWith('62')) wa = '62' + wa;
+  return wa;
 }
 
 // Toast notification
@@ -152,7 +167,7 @@ function updateUIAuth() {
   const waLink = document.getElementById('user-info-wa-btn');
   if (waLink) {
     const pesan = encodeURIComponent('Halo Admin UMKM Desa Rejomulyo, saya ingin mendaftarkan produk saya ke katalog. 🙏');
-    waLink.href = `https://wa.me/${adminWa}?text=${pesan}`;
+    waLink.href = `https://wa.me/${normalisasiWA(adminWa)}?text=${pesan}`;
   }
 }
 
@@ -190,7 +205,7 @@ async function submitLogin(e) {
       updateUIAuth();
       tutupModal('modal-login');
       tampilkanToast('Login berhasil! Selamat datang, Admin 👋', 'success');
-      renderProduk(produkTerfilter); // Re-render dengan admin buttons
+      renderProduk(produkTerfilter);
     } else {
       errorEl.textContent = json.message || 'Login gagal.';
       errorEl.classList.remove('hidden');
@@ -217,6 +232,245 @@ async function submitLogout() {
 function togglePassword() {
   const input = document.getElementById('login-password');
   input.type = input.type === 'password' ? 'text' : 'password';
+}
+
+/* ════════════════════════════════════════════════════════════
+   KERANJANG BELANJA
+════════════════════════════════════════════════════════════ */
+
+function tambahKeKeranjang(id, qty = 1) {
+  const produk = daftarProduk.find(p => p.id === id);
+  if (!produk) return;
+
+  const existing = keranjang.find(item => item.produk.id === id);
+  if (existing) {
+    existing.qty += qty;
+  } else {
+    keranjang.push({ produk, qty });
+  }
+
+  updateBadgeKeranjang();
+  animasiBadge();
+  tampilkanToast(`${produk.name} ditambahkan ke keranjang 🛒`, 'success');
+}
+
+function updateBadgeKeranjang() {
+  const badge = document.getElementById('cart-badge');
+  const total = keranjang.reduce((sum, item) => sum + item.qty, 0);
+  if (total > 0) {
+    badge.textContent = total > 99 ? '99+' : total;
+    badge.classList.remove('hidden');
+    badge.classList.add('flex');
+  } else {
+    badge.classList.add('hidden');
+    badge.classList.remove('flex');
+  }
+}
+
+function animasiBadge() {
+  const badge = document.getElementById('cart-badge');
+  badge.classList.add('cart-badge-bounce');
+  setTimeout(() => badge.classList.remove('cart-badge-bounce'), 400);
+}
+
+function bukaModalKeranjang() {
+  renderKeranjang();
+  bukaModal('modal-keranjang');
+}
+
+function renderKeranjang() {
+  const list      = document.getElementById('keranjang-list');
+  const empty     = document.getElementById('keranjang-empty');
+  const footer    = document.getElementById('keranjang-footer');
+  const subtitle  = document.getElementById('keranjang-subtitle');
+  const totalEl   = document.getElementById('keranjang-total');
+
+  const totalItem = keranjang.reduce((s, i) => s + i.qty, 0);
+  const totalHarga = keranjang.reduce((s, i) => s + i.produk.price * i.qty, 0);
+
+  subtitle.textContent = `${totalItem} produk dipilih`;
+  totalEl.textContent  = formatRupiah(totalHarga);
+
+  if (keranjang.length === 0) {
+    list.innerHTML = '';
+    empty.classList.remove('hidden');
+    empty.classList.add('flex');
+    footer.classList.add('hidden');
+    return;
+  }
+
+  empty.classList.add('hidden');
+  empty.classList.remove('flex');
+  footer.classList.remove('hidden');
+
+  list.innerHTML = keranjang.map(item => {
+    const img = item.produk.image_url
+      ? (item.produk.image_url.startsWith('assets/') ? item.produk.image_url : item.produk.image_url)
+      : 'https://placehold.co/80x80/fef3c7/d97706?text=Produk';
+    const subtotal = formatRupiah(item.produk.price * item.qty);
+    return `
+      <div class="cart-item flex items-center gap-3 bg-gray-50 rounded-2xl p-3" data-id="${item.produk.id}">
+        <img src="${img}" alt="${item.produk.name}"
+          class="w-16 h-16 rounded-xl object-cover shrink-0 border border-gray-200"
+          onerror="this.src='https://placehold.co/80x80/fef3c7/d97706?text=Produk'" />
+        <div class="flex-1 min-w-0">
+          <p class="font-semibold text-gray-800 text-sm leading-tight line-clamp-1">${item.produk.name}</p>
+          <p class="text-primary-600 text-xs font-bold mt-0.5">${formatRupiah(item.produk.price)}</p>
+          <p class="text-gray-400 text-xs">${item.produk.seller}</p>
+        </div>
+        <div class="flex flex-col items-end gap-2 shrink-0">
+          <!-- Kontrol qty -->
+          <div class="flex items-center gap-1.5">
+            <button onclick="ubahQtyKeranjang(${item.produk.id}, -1)"
+              class="w-7 h-7 bg-gray-200 hover:bg-red-100 hover:text-red-600 rounded-lg flex items-center justify-center text-gray-600 font-bold text-sm transition">−</button>
+            <span class="w-7 text-center font-bold text-sm text-gray-800">${item.qty}</span>
+            <button onclick="ubahQtyKeranjang(${item.produk.id}, 1)"
+              class="w-7 h-7 bg-gray-200 hover:bg-primary-100 hover:text-primary-700 rounded-lg flex items-center justify-center text-gray-600 font-bold text-sm transition">+</button>
+          </div>
+          <!-- Subtotal & hapus -->
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-gray-700">${subtotal}</span>
+            <button onclick="hapusDariKeranjang(${item.produk.id})"
+              class="w-6 h-6 bg-red-50 hover:bg-red-100 text-red-400 hover:text-red-600 rounded-lg flex items-center justify-center transition text-xs">✕</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function ubahQtyKeranjang(id, delta) {
+  const item = keranjang.find(i => i.produk.id === id);
+  if (!item) return;
+  item.qty += delta;
+  if (item.qty <= 0) {
+    keranjang = keranjang.filter(i => i.produk.id !== id);
+  }
+  updateBadgeKeranjang();
+  renderKeranjang();
+}
+
+function hapusDariKeranjang(id) {
+  keranjang = keranjang.filter(i => i.produk.id !== id);
+  updateBadgeKeranjang();
+  renderKeranjang();
+}
+
+function kosongkanKeranjang() {
+  keranjang = [];
+  updateBadgeKeranjang();
+  renderKeranjang();
+}
+
+function checkoutViaWA() {
+  if (keranjang.length === 0) return;
+
+  const nama = document.getElementById('keranjang-nama').value.trim();
+  if (!nama) {
+    const inp = document.getElementById('keranjang-nama');
+    inp.focus();
+    inp.classList.add('ring-2', 'ring-red-400', 'border-red-400');
+    setTimeout(() => inp.classList.remove('ring-2', 'ring-red-400', 'border-red-400'), 2000);
+    tampilkanToast('Masukkan nama Anda terlebih dahulu', 'warning');
+    return;
+  }
+
+  const totalHarga = keranjang.reduce((s, i) => s + i.produk.price * i.qty, 0);
+
+  let pesan = `Halo Admin UMKM Desa Rejomulyo! 👋\n\n`;
+  pesan += `Saya *${nama}* ingin memesan:\n\n`;
+
+  keranjang.forEach((item, idx) => {
+    pesan += `${idx + 1}. *${item.produk.name}*\n`;
+    pesan += `   📦 ${item.qty} pcs × ${formatRupiah(item.produk.price)}\n`;
+    pesan += `   👤 Penjual: ${item.produk.seller}\n`;
+    pesan += `   💰 Subtotal: ${formatRupiah(item.produk.price * item.qty)}\n\n`;
+  });
+
+  pesan += `━━━━━━━━━━━━━━━━━\n`;
+  pesan += `💳 *Total: ${formatRupiah(totalHarga)}*\n\n`;
+  pesan += `Mohon konfirmasi ketersediaan dan info pembayaran. Terima kasih! 🙏`;
+
+  const waNo = normalisasiWA(adminWa);
+  window.open(`https://wa.me/${waNo}?text=${encodeURIComponent(pesan)}`, '_blank', 'noopener,noreferrer');
+}
+
+/* ════════════════════════════════════════════════════════════
+   PAGINATION
+════════════════════════════════════════════════════════════ */
+
+function hitungItemPerHalaman() {
+  const w = window.innerWidth;
+  if (w >= 1024) return 12; // lg: 4 col × 3 baris
+  if (w >= 768)  return 9;  // md: 3 col × 3 baris
+  return 6;                 // sm: 2 col × 3 baris
+}
+
+function renderPagination(total, halaman) {
+  const container = document.getElementById('pagination-container');
+  const ipp = hitungItemPerHalaman();
+  const totalHalaman = Math.ceil(total / ipp);
+
+  if (totalHalaman <= 1) {
+    container.classList.add('hidden');
+    return;
+  }
+
+  container.classList.remove('hidden');
+
+  let html = '';
+
+  // Tombol Prev
+  html += `<button
+    onclick="gantiHalaman(${halaman - 1})"
+    ${halaman <= 1 ? 'disabled' : ''}
+    class="pagination-btn ${halaman <= 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-primary-50 hover:text-primary-700 hover:border-primary-300'}">
+    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+    </svg>
+  </button>`;
+
+  // Tombol halaman
+  const range = [];
+  const delta = 2;
+  for (let i = Math.max(1, halaman - delta); i <= Math.min(totalHalaman, halaman + delta); i++) {
+    range.push(i);
+  }
+  // Tambah "..." dan halaman pertama/terakhir jika perlu
+  if (range[0] > 1) {
+    html += `<button onclick="gantiHalaman(1)" class="pagination-btn hover:bg-primary-50 hover:text-primary-700 hover:border-primary-300">1</button>`;
+    if (range[0] > 2) html += `<span class="pagination-ellipsis">...</span>`;
+  }
+  range.forEach(i => {
+    html += `<button onclick="gantiHalaman(${i})"
+      class="pagination-btn ${i === halaman ? 'pagination-active' : 'hover:bg-primary-50 hover:text-primary-700 hover:border-primary-300'}">${i}</button>`;
+  });
+  if (range[range.length - 1] < totalHalaman) {
+    if (range[range.length - 1] < totalHalaman - 1) html += `<span class="pagination-ellipsis">...</span>`;
+    html += `<button onclick="gantiHalaman(${totalHalaman})" class="pagination-btn hover:bg-primary-50 hover:text-primary-700 hover:border-primary-300">${totalHalaman}</button>`;
+  }
+
+  // Tombol Next
+  html += `<button
+    onclick="gantiHalaman(${halaman + 1})"
+    ${halaman >= totalHalaman ? 'disabled' : ''}
+    class="pagination-btn ${halaman >= totalHalaman ? 'opacity-40 cursor-not-allowed' : 'hover:bg-primary-50 hover:text-primary-700 hover:border-primary-300'}">
+    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+    </svg>
+  </button>`;
+
+  container.innerHTML = html;
+}
+
+function gantiHalaman(halaman) {
+  const ipp = hitungItemPerHalaman();
+  const totalHalaman = Math.ceil(produkTerfilter.length / ipp);
+  if (halaman < 1 || halaman > totalHalaman) return;
+  halamanSekarang = halaman;
+  renderProduk(produkTerfilter);
+  // Scroll ke atas katalog
+  document.getElementById('katalog').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -252,6 +506,7 @@ async function fetchProduk(params = {}) {
     animasiCounter(totalEl, json.data.total);
     animasiCounter(katEl,   kategoriUnik);
 
+    halamanSekarang = 1;
     hideSkeleton();
     renderProduk(daftarProduk);
   } catch (err) {
@@ -271,6 +526,7 @@ function tampilkanSkeleton() {
   grid.classList.add('hidden');
   document.getElementById('empty-state').classList.add('hidden');
   document.getElementById('empty-state').classList.remove('flex');
+  document.getElementById('pagination-container').classList.add('hidden');
 
   skeleton.innerHTML = Array.from({ length: 8 }).map(() => `
     <div class="bg-white rounded-2xl shadow-card overflow-hidden border border-gray-100">
@@ -325,13 +581,24 @@ function renderProduk(daftar) {
     emptyEl.classList.remove('hidden');
     emptyEl.classList.add('flex');
     countEl.textContent = '0 produk';
+    document.getElementById('pagination-container').classList.add('hidden');
     return;
   }
 
   emptyEl.classList.add('hidden');
   emptyEl.classList.remove('flex');
   countEl.textContent = `${daftar.length} produk`;
-  grid.innerHTML = daftar.map((p, i) => buatKartu(p, i)).join('');
+
+  // Ambil slice untuk halaman saat ini
+  const ipp   = hitungItemPerHalaman();
+  const start = (halamanSekarang - 1) * ipp;
+  const end   = start + ipp;
+  const slice = daftar.slice(start, end);
+
+  grid.innerHTML = slice.map((p, i) => buatKartu(p, i)).join('');
+
+  // Render pagination
+  renderPagination(daftar.length, halamanSekarang);
 
   // Pasang event listener
   grid.querySelectorAll('.product-card').forEach(kartu => {
@@ -342,8 +609,12 @@ function renderProduk(daftar) {
         if (produk) bukaWhatsApp(produk, 1, '', '');
         return;
       }
-      if (e.target.closest('.btn-edit'))   { bukaModalEditAdmin(id); return; }
-      if (e.target.closest('.btn-hapus'))  { bukaModalHapus(id); return; }
+      if (e.target.closest('.cart-btn')) {
+        tambahKeKeranjang(id);
+        return;
+      }
+      if (e.target.closest('.btn-edit'))  { bukaModalEditAdmin(id); return; }
+      if (e.target.closest('.btn-hapus')) { bukaModalHapus(id); return; }
       bukaDetail(id);
     });
     kartu.addEventListener('keydown', (e) => {
@@ -355,7 +626,9 @@ function renderProduk(daftar) {
 // ── Buat HTML kartu produk ───────────────────────────────────
 function buatKartu(produk, index) {
   const harga = formatRupiah(produk.price);
-  const img   = produk.image_url || 'https://placehold.co/400x300/fef3c7/d97706?text=Produk';
+  const img   = produk.image_url
+    ? (produk.image_url.startsWith('http') ? produk.image_url : produk.image_url)
+    : 'https://placehold.co/400x300/fef3c7/d97706?text=Produk';
 
   const adminButtons = isAdmin ? `
     <div class="flex gap-1.5 mt-2">
@@ -394,11 +667,22 @@ function buatKartu(produk, index) {
         <h3 class="font-heading font-bold text-gray-900 text-sm sm:text-base leading-snug line-clamp-2">${produk.name}</h3>
         <p class="text-primary-600 font-bold text-base sm:text-lg">${harga}</p>
         <p class="text-gray-400 text-xs leading-relaxed line-clamp-2 flex-1">${produk.description}</p>
-        <button class="wa-btn mt-2 w-full inline-flex items-center justify-center gap-2 bg-wa hover:bg-wa-dark text-white font-bold text-sm rounded-xl py-2.5 transition-all duration-200 wa-btn-pulse shadow shadow-wa/25"
-          data-id="${produk.id}" aria-label="Pesan ${produk.name} via WhatsApp" id="wa-btn-${produk.id}">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-          Pesan via WhatsApp
-        </button>
+        <!-- Tombol aksi -->
+        <div class="flex gap-2 mt-2">
+          <!-- Tambah ke Keranjang -->
+          <button class="cart-btn flex-shrink-0 w-10 h-10 inline-flex items-center justify-center bg-primary-100 hover:bg-primary-200 text-primary-700 rounded-xl transition-all duration-200"
+            data-id="${produk.id}" aria-label="Tambah ${produk.name} ke keranjang">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+            </svg>
+          </button>
+          <!-- Pesan WA -->
+          <button class="wa-btn flex-1 inline-flex items-center justify-center gap-1.5 bg-wa hover:bg-wa-dark text-white font-bold text-xs rounded-xl py-2.5 transition-all duration-200 wa-btn-pulse shadow shadow-wa/25"
+            data-id="${produk.id}" aria-label="Pesan ${produk.name} via WhatsApp" id="wa-btn-${produk.id}">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+            Pesan WA
+          </button>
+        </div>
         ${adminButtons}
       </div>
     </article>
@@ -429,6 +713,7 @@ function terapkanFilter() {
   }
 
   produkTerfilter = hasil;
+  halamanSekarang = 1; // Reset ke halaman pertama saat filter berubah
   renderProduk(hasil);
 }
 
@@ -441,7 +726,9 @@ function bukaDetail(id) {
   if (!produk) return;
   produkAktif = produk;
 
-  const img = produk.image_url || 'https://placehold.co/400x300/fef3c7/d97706?text=Produk';
+  const img = produk.image_url
+    ? (produk.image_url.startsWith('http') ? produk.image_url : produk.image_url)
+    : 'https://placehold.co/400x300/fef3c7/d97706?text=Produk';
   document.getElementById('detail-img').src            = img;
   document.getElementById('detail-img').alt            = produk.name;
   document.getElementById('detail-title').textContent  = produk.name;
@@ -453,6 +740,15 @@ function bukaDetail(id) {
   document.getElementById('wa-qty').value  = '1';
   document.getElementById('wa-name').value = '';
   document.getElementById('wa-note').value = '';
+
+  // Google Maps per produk
+  const mapsBtn = document.getElementById('detail-maps-btn');
+  if (produk.maps_url && produk.maps_url.trim() !== '') {
+    mapsBtn.href = produk.maps_url;
+    mapsBtn.classList.remove('hidden');
+  } else {
+    mapsBtn.classList.add('hidden');
+  }
 
   bukaModal('modal-detail');
 }
@@ -466,8 +762,52 @@ function bukaWhatsApp(produk, qty, nama, catatan) {
   if (catatan) pesan += `📝 Catatan: ${catatan}\n`;
   pesan += `\nMohon konfirmasi ketersediaan dan total harganya. Terima kasih! 🙏`;
 
-  const wa = produk.whatsapp_link || produk.whatsapp;
+  const wa = normalisasiWA(produk.whatsapp_link || produk.whatsapp || '');
   window.open(`https://wa.me/${wa}?text=${encodeURIComponent(pesan)}`, '_blank', 'noopener,noreferrer');
+}
+
+/* ════════════════════════════════════════════════════════════
+   ADMIN: UPLOAD GAMBAR
+════════════════════════════════════════════════════════════ */
+
+function setupUploadGambar() {
+  const input = document.getElementById('fp-gambar');
+  if (!input) return;
+
+  input.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    // Validasi ukuran client-side
+    if (file.size > 5 * 1024 * 1024) {
+      tampilkanToast('Ukuran file terlalu besar (maks 5MB)', 'error');
+      input.value = '';
+      return;
+    }
+
+    // Preview
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const wrap    = document.getElementById('img-preview-wrap');
+      const imgEl   = document.getElementById('img-preview');
+      const label   = document.getElementById('upload-label');
+      imgEl.src     = ev.target.result;
+      wrap.classList.remove('hidden');
+      label.classList.add('hidden');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function hapusGambar() {
+  const input = document.getElementById('fp-gambar');
+  const wrap  = document.getElementById('img-preview-wrap');
+  const label = document.getElementById('upload-label');
+  const imgField = document.getElementById('fp-image');
+  input.value  = '';
+  imgField.value = '';
+  wrap.classList.add('hidden');
+  label.classList.remove('hidden');
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -483,8 +823,15 @@ function resetFormProduk() {
   document.getElementById('fp-seller').value         = '';
   document.getElementById('fp-location').value       = '';
   document.getElementById('fp-image').value          = '';
+  document.getElementById('fp-maps-url').value       = '';
   document.getElementById('fp-wa').value             = '';
   document.getElementById('form-produk-error').classList.add('hidden');
+
+  // Reset upload gambar
+  const input = document.getElementById('fp-gambar');
+  if (input) input.value = '';
+  document.getElementById('img-preview-wrap').classList.add('hidden');
+  document.getElementById('upload-label').classList.remove('hidden');
 }
 
 function bukaModalTambahAdmin() {
@@ -507,8 +854,19 @@ function bukaModalEditAdmin(id) {
   document.getElementById('fp-description').value   = produk.description;
   document.getElementById('fp-seller').value        = produk.seller;
   document.getElementById('fp-location').value      = produk.location;
-  document.getElementById('fp-image').value         = produk.image_url;
-  document.getElementById('fp-wa').value            = produk.whatsapp_link;
+  document.getElementById('fp-image').value         = produk.image_url || '';
+  document.getElementById('fp-maps-url').value      = produk.maps_url || '';
+  document.getElementById('fp-wa').value            = produk.whatsapp_link || '';
+
+  // Tampilkan gambar lama jika ada
+  if (produk.image_url) {
+    const wrap  = document.getElementById('img-preview-wrap');
+    const imgEl = document.getElementById('img-preview');
+    const label = document.getElementById('upload-label');
+    imgEl.src   = produk.image_url.startsWith('http') ? produk.image_url : produk.image_url;
+    wrap.classList.remove('hidden');
+    label.classList.add('hidden');
+  }
 
   document.getElementById('form-produk-title').textContent = 'Edit Produk';
   document.getElementById('simpan-btn-text').textContent   = 'Perbarui Produk';
@@ -528,23 +886,29 @@ async function submitProdukForm(e) {
   spinner.classList.remove('hidden');
   btnText.textContent = 'Menyimpan...';
 
-  const payload = {
-    ...(isEdit && { id }),
-    name:          document.getElementById('fp-name').value.trim(),
-    category:      document.getElementById('fp-category').value.trim(),
-    price:         parseInt(document.getElementById('fp-price').value) || 0,
-    description:   document.getElementById('fp-description').value.trim(),
-    seller:        document.getElementById('fp-seller').value.trim(),
-    location:      document.getElementById('fp-location').value.trim(),
-    image_url:     document.getElementById('fp-image').value.trim(),
-    whatsapp_link: document.getElementById('fp-wa').value.trim(),
-  };
-
   try {
+    // Gunakan FormData untuk mendukung upload file
+    const formData = new FormData();
+    if (isEdit) formData.append('id', id);
+    formData.append('name',          document.getElementById('fp-name').value.trim());
+    formData.append('category',      document.getElementById('fp-category').value.trim());
+    formData.append('price',         document.getElementById('fp-price').value);
+    formData.append('description',   document.getElementById('fp-description').value.trim());
+    formData.append('seller',        document.getElementById('fp-seller').value.trim());
+    formData.append('location',      document.getElementById('fp-location').value.trim());
+    formData.append('image_url',     document.getElementById('fp-image').value.trim());
+    formData.append('maps_url',      document.getElementById('fp-maps-url').value.trim());
+    formData.append('whatsapp_link', document.getElementById('fp-wa').value.trim());
+
+    // File gambar (jika ada)
+    const fileInput = document.getElementById('fp-gambar');
+    if (fileInput && fileInput.files.length > 0) {
+      formData.append('gambar', fileInput.files[0]);
+    }
+
     const res  = await fetch(`${API}?action=${action}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: formData, // tidak perlu Content-Type header, browser set otomatis
     });
     const json = await res.json();
 
@@ -621,8 +985,8 @@ function bukaModalUserInfo() {
 ════════════════════════════════════════════════════════════ */
 
 function bukaGoogleMaps() {
-  const lat = -5.363986;
-  const lng = 105.289048;
+  const lat = -5.2581748;
+  const lng = 105.285349;
   const url = `https://www.google.com/maps?q=${lat},${lng}&z=16`;
   window.open(url, '_blank', 'noopener,noreferrer');
 }
@@ -635,6 +999,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Footer tahun
   document.getElementById('footer-year').textContent = new Date().getFullYear();
 
+  // Setup upload gambar
+  setupUploadGambar();
+
   // Cek auth dulu, lalu fetch produk
   await cekStatusAuth();
   await fetchProduk();
@@ -643,6 +1010,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('filter-kategori').addEventListener('change', terapkanFilter);
   document.getElementById('filter-sort').addEventListener('change', terapkanFilter);
   document.getElementById('filter-search').addEventListener('input', debounce(terapkanFilter, 300));
+
+  // Resize: re-render jika lebar layar berubah (untuk pagination responsif)
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      halamanSekarang = 1;
+      renderProduk(produkTerfilter);
+    }, 300);
+  });
 
   // WA send button di detail modal
   document.getElementById('wa-send-btn').addEventListener('click', () => {
@@ -660,6 +1037,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     bukaWhatsApp(produkAktif, qty, nama, catatan);
+    tutupModal('modal-detail');
+  });
+
+  // Tombol tambah ke keranjang di modal detail
+  document.getElementById('btn-tambah-keranjang-detail').addEventListener('click', () => {
+    if (!produkAktif) return;
+    const qty = parseInt(document.getElementById('wa-qty').value) || 1;
+    tambahKeKeranjang(produkAktif.id, qty);
     tutupModal('modal-detail');
   });
 });

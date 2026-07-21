@@ -7,7 +7,7 @@
  *
  *  GET  : get_products, check_auth
  *  POST : login, logout, add_product, edit_product,
- *         delete_product
+ *         delete_product, upload_image
  * ================================================
  */
 
@@ -17,7 +17,6 @@ define('ADMIN_PASSWORD', 'rejomulyo2024');
 define('ADMIN_WA',       '6281234567890'); // Nomor WA admin untuk ditampilkan ke user
 
 // ── Header CORS & Content-Type ───────────────────────────────
-header('Content-Type: application/json; charset=UTF-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, X-Requested-With');
@@ -46,19 +45,24 @@ try {
     jsonError(500, 'Koneksi database gagal: ' . $e->getMessage());
 }
 
+// ── Migrasi: Tambah kolom baru jika belum ada ───────────────
+migrasiDatabase($pdo);
+
 // ── Router ───────────────────────────────────────────────────
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'];
 
-// Baca body JSON jika ada
+// Baca body JSON jika ada (hanya untuk non-multipart)
 $body = [];
 if ($method === 'POST') {
-    $raw = file_get_contents('php://input');
-    if ($raw) {
-        $body = json_decode($raw, true) ?? [];
-    }
-    // Fallback ke $_POST
-    if (empty($body)) {
+    $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+    if (strpos($contentType, 'application/json') !== false) {
+        $raw = file_get_contents('php://input');
+        if ($raw) {
+            $body = json_decode($raw, true) ?? [];
+        }
+    } else {
+        // multipart/form-data atau application/x-www-form-urlencoded
         $body = $_POST;
     }
 }
@@ -67,36 +71,42 @@ switch ($action) {
 
     // ── GET: Ambil semua produk ──────────────────────────────
     case 'get_products':
+        header('Content-Type: application/json; charset=UTF-8');
         requireMethod('GET');
         getProducts();
         break;
 
     // ── GET: Cek status login ────────────────────────────────
     case 'check_auth':
+        header('Content-Type: application/json; charset=UTF-8');
         requireMethod('GET');
         checkAuth();
         break;
 
     // ── GET: Info kontak admin ───────────────────────────────
     case 'get_admin_contact':
+        header('Content-Type: application/json; charset=UTF-8');
         requireMethod('GET');
         jsonSuccess(['wa' => ADMIN_WA]);
         break;
 
     // ── POST: Login admin ────────────────────────────────────
     case 'login':
+        header('Content-Type: application/json; charset=UTF-8');
         requireMethod('POST');
         loginAdmin($body);
         break;
 
     // ── POST: Logout admin ───────────────────────────────────
     case 'logout':
+        header('Content-Type: application/json; charset=UTF-8');
         requireMethod('POST');
         logoutAdmin();
         break;
 
     // ── POST: Tambah produk (admin only) ─────────────────────
     case 'add_product':
+        header('Content-Type: application/json; charset=UTF-8');
         requireMethod('POST');
         requireAdmin();
         addProduct($body);
@@ -104,6 +114,7 @@ switch ($action) {
 
     // ── POST: Edit produk (admin only) ───────────────────────
     case 'edit_product':
+        header('Content-Type: application/json; charset=UTF-8');
         requireMethod('POST');
         requireAdmin();
         editProduct($body);
@@ -111,13 +122,39 @@ switch ($action) {
 
     // ── POST: Hapus produk (admin only) ──────────────────────
     case 'delete_product':
+        header('Content-Type: application/json; charset=UTF-8');
         requireMethod('POST');
         requireAdmin();
         deleteProduct($body);
         break;
 
+    // ── POST: Upload gambar produk (admin only) ───────────────
+    case 'upload_image':
+        header('Content-Type: application/json; charset=UTF-8');
+        requireMethod('POST');
+        requireAdmin();
+        uploadGambar();
+        break;
+
     default:
+        header('Content-Type: application/json; charset=UTF-8');
         jsonError(400, 'Action tidak dikenal: ' . htmlspecialchars($action));
+}
+
+// ════════════════════════════════════════════════════════════
+//  MIGRASI DATABASE
+// ════════════════════════════════════════════════════════════
+
+function migrasiDatabase(PDO $pdo): void {
+    // Tambah kolom maps_url jika belum ada
+    try {
+        $cols = $pdo->query("PRAGMA table_info(products)")->fetchAll(PDO::FETCH_COLUMN, 1);
+        if (!in_array('maps_url', $cols)) {
+            $pdo->exec("ALTER TABLE products ADD COLUMN maps_url TEXT DEFAULT ''");
+        }
+    } catch (Exception $e) {
+        // Abaikan jika tabel belum ada (akan dibuat oleh init_db.php)
+    }
 }
 
 // ════════════════════════════════════════════════════════════
@@ -211,11 +248,14 @@ function logoutAdmin() {
 function addProduct(array $body) {
     global $pdo;
 
-    $data = validateProductData($body);
+    // Proses upload gambar jika ada file
+    $imageUrl = handleImageUpload($body['image_url'] ?? '');
+
+    $data = validateProductData($body, $imageUrl);
 
     $stmt = $pdo->prepare("
-        INSERT INTO products (name, category, price, description, seller, location, image_url, whatsapp_link)
-        VALUES (:name, :category, :price, :description, :seller, :location, :image_url, :whatsapp_link)
+        INSERT INTO products (name, category, price, description, seller, location, image_url, whatsapp_link, maps_url)
+        VALUES (:name, :category, :price, :description, :seller, :location, :image_url, :whatsapp_link, :maps_url)
     ");
     $stmt->execute($data);
     $newId = $pdo->lastInsertId();
@@ -238,12 +278,16 @@ function editProduct(array $body) {
     $id = intval($body['id'] ?? 0);
     if ($id <= 0) jsonError(400, 'ID produk tidak valid.');
 
-    // Cek produk ada
-    $check = $pdo->prepare("SELECT id FROM products WHERE id = ?");
+    // Cek produk ada & ambil image_url lama
+    $check = $pdo->prepare("SELECT id, image_url FROM products WHERE id = ?");
     $check->execute([$id]);
-    if (!$check->fetch()) jsonError(404, 'Produk tidak ditemukan.');
+    $existing = $check->fetch();
+    if (!$existing) jsonError(404, 'Produk tidak ditemukan.');
 
-    $data       = validateProductData($body);
+    // Proses upload gambar baru jika ada, jika tidak pakai yang lama
+    $imageUrl = handleImageUpload($body['image_url'] ?? '', $existing['image_url']);
+
+    $data        = validateProductData($body, $imageUrl);
     $data[':id'] = $id;
 
     $stmt = $pdo->prepare("
@@ -255,7 +299,8 @@ function editProduct(array $body) {
             seller         = :seller,
             location       = :location,
             image_url      = :image_url,
-            whatsapp_link  = :whatsapp_link
+            whatsapp_link  = :whatsapp_link,
+            maps_url       = :maps_url
         WHERE id = :id
     ");
     $stmt->execute($data);
@@ -278,9 +323,18 @@ function deleteProduct(array $body) {
     $id = intval($body['id'] ?? 0);
     if ($id <= 0) jsonError(400, 'ID produk tidak valid.');
 
-    $check = $pdo->prepare("SELECT id FROM products WHERE id = ?");
+    $check = $pdo->prepare("SELECT id, image_url FROM products WHERE id = ?");
     $check->execute([$id]);
-    if (!$check->fetch()) jsonError(404, 'Produk tidak ditemukan.');
+    $product = $check->fetch();
+    if (!$product) jsonError(404, 'Produk tidak ditemukan.');
+
+    // Hapus file gambar lokal jika ada
+    if (!empty($product['image_url']) && strpos($product['image_url'], 'assets/') === 0) {
+        $filePath = __DIR__ . '/' . $product['image_url'];
+        if (file_exists($filePath)) {
+            @unlink($filePath);
+        }
+    }
 
     $stmt = $pdo->prepare("DELETE FROM products WHERE id = ?");
     $stmt->execute([$id]);
@@ -288,19 +342,113 @@ function deleteProduct(array $body) {
     jsonSuccess(['message' => 'Produk berhasil dihapus!', 'deleted_id' => $id]);
 }
 
+/**
+ * POST: Upload gambar (standalone endpoint)
+ */
+function uploadGambar() {
+    if (empty($_FILES['image'])) {
+        jsonError(400, 'Tidak ada file yang diupload.');
+    }
+
+    $result = prosesUploadFile($_FILES['image']);
+    jsonSuccess(['image_url' => $result]);
+}
+
 // ════════════════════════════════════════════════════════════
 //  HELPER FUNCTIONS
 // ════════════════════════════════════════════════════════════
 
-function validateProductData(array $body): array {
+/**
+ * Handle image upload dari $_FILES atau kembalikan URL lama/baru
+ */
+function handleImageUpload(string $existingUrl = '', string $fallback = ''): string {
+    // Jika ada file yang diupload
+    if (!empty($_FILES['gambar']) && $_FILES['gambar']['error'] === UPLOAD_ERR_OK) {
+        return prosesUploadFile($_FILES['gambar']);
+    }
+
+    // Jika ada URL yang diberikan (dari input)
+    if (!empty($existingUrl)) {
+        return $existingUrl;
+    }
+
+    // Kembalikan URL lama
+    return $fallback;
+}
+
+/**
+ * Proses upload file gambar ke assets/products/
+ */
+function prosesUploadFile(array $file): string {
+    $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    $maxSize      = 5 * 1024 * 1024; // 5MB
+
+    // Validasi tipe
+    $finfo    = finfo_open(FILEINFO_MIME_TYPE);
+    $mimeType = finfo_file($finfo, $file['tmp_name']);
+    finfo_close($finfo);
+
+    if (!in_array($mimeType, $allowedTypes)) {
+        jsonError(422, 'Format gambar tidak didukung. Gunakan JPG, PNG, GIF, atau WebP.');
+    }
+
+    // Validasi ukuran
+    if ($file['size'] > $maxSize) {
+        jsonError(422, 'Ukuran gambar terlalu besar. Maksimal 5MB.');
+    }
+
+    // Buat folder jika belum ada
+    $uploadDir = __DIR__ . '/assets/products/';
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0755, true);
+    }
+
+    // Generate nama file unik
+    $ext      = pathinfo($file['name'], PATHINFO_EXTENSION) ?: 'jpg';
+    $fileName = uniqid('prod_', true) . '.' . strtolower($ext);
+    $destPath = $uploadDir . $fileName;
+
+    if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+        jsonError(500, 'Gagal menyimpan file gambar.');
+    }
+
+    return 'assets/products/' . $fileName;
+}
+
+/**
+ * Normalisasi nomor WhatsApp ke format internasional tanpa +
+ * Contoh: 08123456789 → 628123456789
+ *         +6281234567890 → 6281234567890
+ *         6281234567890 → 6281234567890
+ */
+function normalisasiWA(string $wa): string {
+    // Hapus semua karakter non-digit
+    $wa = preg_replace('/\D/', '', $wa);
+
+    if (strlen($wa) === 0) return '';
+
+    // Jika diawali 0 → ganti dengan 62
+    if (substr($wa, 0, 1) === '0') {
+        $wa = '62' . substr($wa, 1);
+    }
+
+    // Jika belum diawali 62, tambahkan
+    if (substr($wa, 0, 2) !== '62') {
+        $wa = '62' . $wa;
+    }
+
+    return $wa;
+}
+
+function validateProductData(array $body, string $imageUrl = ''): array {
     $name     = trim($body['name']          ?? '');
     $category = trim($body['category']      ?? '');
     $price    = intval($body['price']       ?? 0);
     $desc     = trim($body['description']   ?? '');
     $seller   = trim($body['seller']        ?? '');
     $location = trim($body['location']      ?? '');
-    $imageUrl = trim($body['image_url']     ?? '');
-    $wa       = trim($body['whatsapp_link'] ?? '');
+    $wa       = normalisasiWA(trim($body['whatsapp_link'] ?? ''));
+    $mapsUrl  = trim($body['maps_url']      ?? '');
 
     $errors = [];
     if ($name     === '') $errors[] = 'Nama produk wajib diisi.';
@@ -320,6 +468,7 @@ function validateProductData(array $body): array {
         ':location'      => $location,
         ':image_url'     => $imageUrl,
         ':whatsapp_link' => $wa,
+        ':maps_url'      => $mapsUrl,
     ];
 }
 
