@@ -5,9 +5,10 @@
  * ================================================
  *  Endpoint: api.php?action=<nama_aksi>
  *
- *  GET  : get_products, check_auth
+ *  GET  : get_products, check_auth, get_categories
  *  POST : login, logout, add_product, edit_product,
- *         delete_product, upload_image
+ *         delete_product, upload_image,
+ *         add_category, delete_category
  * ================================================
  */
 
@@ -136,6 +137,29 @@ switch ($action) {
         uploadGambar();
         break;
 
+    // ── GET: Ambil semua kategori ────────────────────────────
+    case 'get_categories':
+        header('Content-Type: application/json; charset=UTF-8');
+        requireMethod('GET');
+        getCategories();
+        break;
+
+    // ── POST: Tambah kategori (admin only) ───────────────────
+    case 'add_category':
+        header('Content-Type: application/json; charset=UTF-8');
+        requireMethod('POST');
+        requireAdmin();
+        addCategory($body);
+        break;
+
+    // ── POST: Hapus kategori (admin only) ────────────────────
+    case 'delete_category':
+        header('Content-Type: application/json; charset=UTF-8');
+        requireMethod('POST');
+        requireAdmin();
+        deleteCategory($body);
+        break;
+
     default:
         header('Content-Type: application/json; charset=UTF-8');
         jsonError(400, 'Action tidak dikenal: ' . htmlspecialchars($action));
@@ -154,6 +178,33 @@ function migrasiDatabase(PDO $pdo): void {
         }
     } catch (Exception $e) {
         // Abaikan jika tabel belum ada (akan dibuat oleh init_db.php)
+    }
+
+    // Buat tabel categories jika belum ada
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS categories (
+                id   INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE
+            )
+        ");
+
+        // Isi kategori awal dari produk yang sudah ada jika tabel kosong
+        $count = $pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn();
+        if ($count == 0) {
+            $cats = $pdo->query("SELECT DISTINCT category FROM products WHERE category != '' ORDER BY category ASC")->fetchAll(PDO::FETCH_COLUMN);
+            $insKat = $pdo->prepare("INSERT OR IGNORE INTO categories (name) VALUES (?)");
+            foreach ($cats as $cat) {
+                if ($cat) $insKat->execute([$cat]);
+            }
+            // Pastikan kategori default tersedia
+            $defaultCats = ['Camilan', 'Makanan Tradisional', 'Minuman', 'Kerajinan'];
+            foreach ($defaultCats as $dc) {
+                $insKat->execute([$dc]);
+            }
+        }
+    } catch (Exception $e) {
+        // Abaikan error
     }
 }
 
@@ -196,8 +247,13 @@ function getProducts() {
     $stmt->execute($params);
     $products = $stmt->fetchAll();
 
-    // Ambil kategori unik untuk filter
-    $cats = $pdo->query("SELECT DISTINCT category FROM products ORDER BY category ASC")->fetchAll(PDO::FETCH_COLUMN);
+    // Ambil kategori dari tabel categories
+    try {
+        $cats = $pdo->query("SELECT name FROM categories ORDER BY name ASC")->fetchAll(PDO::FETCH_COLUMN);
+    } catch (Exception $e) {
+        // Fallback ke kategori dari produk jika tabel belum ada
+        $cats = $pdo->query("SELECT DISTINCT category FROM products ORDER BY category ASC")->fetchAll(PDO::FETCH_COLUMN);
+    }
 
     jsonSuccess([
         'products'   => $products,
@@ -340,6 +396,56 @@ function deleteProduct(array $body) {
     $stmt->execute([$id]);
 
     jsonSuccess(['message' => 'Produk berhasil dihapus!', 'deleted_id' => $id]);
+}
+
+/**
+ * GET: Ambil semua kategori
+ */
+function getCategories() {
+    global $pdo;
+    $cats = $pdo->query("SELECT id, name FROM categories ORDER BY name ASC")->fetchAll();
+    jsonSuccess(['categories' => $cats]);
+}
+
+/**
+ * POST: Tambah kategori baru
+ */
+function addCategory(array $body) {
+    global $pdo;
+    $name = trim($body['name'] ?? '');
+    if ($name === '') jsonError(422, 'Nama kategori tidak boleh kosong.');
+
+    try {
+        $stmt = $pdo->prepare("INSERT INTO categories (name) VALUES (?)");
+        $stmt->execute([$name]);
+        $newId = $pdo->lastInsertId();
+        jsonSuccess([
+            'message'  => 'Kategori berhasil ditambahkan!',
+            'category' => ['id' => $newId, 'name' => $name],
+        ], 201);
+    } catch (PDOException $e) {
+        // UNIQUE constraint
+        jsonError(409, 'Kategori "' . htmlspecialchars($name) . '" sudah ada.');
+    }
+}
+
+/**
+ * POST: Hapus kategori
+ */
+function deleteCategory(array $body) {
+    global $pdo;
+    $id = intval($body['id'] ?? 0);
+    if ($id <= 0) jsonError(400, 'ID kategori tidak valid.');
+
+    $check = $pdo->prepare("SELECT id, name FROM categories WHERE id = ?");
+    $check->execute([$id]);
+    $cat = $check->fetch();
+    if (!$cat) jsonError(404, 'Kategori tidak ditemukan.');
+
+    $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
+    $stmt->execute([$id]);
+    jsonSuccess(['message' => 'Kategori "' . $cat['name'] . '" berhasil dihapus!', 'deleted_id' => $id]);
+
 }
 
 /**

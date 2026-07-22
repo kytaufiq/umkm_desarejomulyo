@@ -12,6 +12,7 @@ let daftarProduk   = [];
 let produkTerfilter = [];
 let produkAktif    = null;  // produk yang dibuka di detail
 let hapusProdukId  = null;  // id produk yang akan dihapus
+let daftarKategori = [];    // [{id, name}] dari API
 
 // ── State Keranjang ──────────────────────────────────────────
 let keranjang = []; // [{produk: {...}, qty: N}]
@@ -308,8 +309,16 @@ function renderKeranjang() {
       ? (item.produk.image_url.startsWith('assets/') ? item.produk.image_url : item.produk.image_url)
       : 'https://placehold.co/80x80/fef3c7/d97706?text=Produk';
     const subtotal = formatRupiah(item.produk.price * item.qty);
+    const isChecked = item.selected ? 'checked' : '';
     return `
-      <div class="cart-item flex items-center gap-3 bg-gray-50 rounded-2xl p-3" data-id="${item.produk.id}">
+      <div class="cart-item flex items-center gap-3 bg-gray-50 rounded-2xl p-3 transition" data-id="${item.produk.id}">
+        <!-- Checkbox seleksi -->
+        <label class="flex items-center cursor-pointer shrink-0">
+          <input type="checkbox" ${isChecked}
+            class="cart-item-check w-4 h-4 rounded accent-primary-500 cursor-pointer"
+            data-id="${item.produk.id}"
+            onchange="toggleSeleksiItem(${item.produk.id}, this.checked)" />
+        </label>
         <img src="${img}" alt="${item.produk.name}"
           class="w-16 h-16 rounded-xl object-cover shrink-0 border border-gray-200"
           onerror="this.src='https://placehold.co/80x80/fef3c7/d97706?text=Produk'" />
@@ -337,6 +346,9 @@ function renderKeranjang() {
       </div>
     `;
   }).join('');
+
+  // Update tombol hapus terpilih
+  updateTombolTerpilih();
 }
 
 function ubahQtyKeranjang(id, delta) {
@@ -362,8 +374,57 @@ function kosongkanKeranjang() {
   renderKeranjang();
 }
 
+// Seleksi item keranjang
+function toggleSeleksiItem(id, checked) {
+  const item = keranjang.find(i => i.produk.id === id);
+  if (item) item.selected = checked;
+  updateTombolTerpilih();
+  // Update total berdasarkan seleksi
+  const terpilih = keranjang.filter(i => i.selected);
+  const totalEl  = document.getElementById('keranjang-total');
+  const subtitle = document.getElementById('keranjang-subtitle');
+  if (terpilih.length > 0) {
+    const totalHarga = terpilih.reduce((s, i) => s + i.produk.price * i.qty, 0);
+    const totalItem  = terpilih.reduce((s, i) => s + i.qty, 0);
+    totalEl.textContent  = formatRupiah(totalHarga);
+    subtitle.textContent = `${totalItem} produk dipilih`;
+  } else {
+    // Tidak ada yang dipilih: tampilkan semua
+    const totalHarga = keranjang.reduce((s, i) => s + i.produk.price * i.qty, 0);
+    const totalItem  = keranjang.reduce((s, i) => s + i.qty, 0);
+    totalEl.textContent  = formatRupiah(totalHarga);
+    subtitle.textContent = `${totalItem} produk`;
+  }
+}
+
+function updateTombolTerpilih() {
+  const btnHapusTerpilih = document.getElementById('btn-hapus-terpilih');
+  const terpilih = keranjang.filter(i => i.selected);
+  if (btnHapusTerpilih) {
+    if (terpilih.length > 0) {
+      btnHapusTerpilih.classList.remove('hidden');
+      btnHapusTerpilih.textContent = `Hapus (${terpilih.length})`;
+    } else {
+      btnHapusTerpilih.classList.add('hidden');
+    }
+  }
+}
+
+function hapusTerpilih() {
+  const terpilih = keranjang.filter(i => i.selected);
+  if (terpilih.length === 0) return;
+  keranjang = keranjang.filter(i => !i.selected);
+  updateBadgeKeranjang();
+  renderKeranjang();
+  tampilkanToast(`${terpilih.length} produk dihapus dari keranjang`, 'info');
+}
+
 function checkoutViaWA() {
-  if (keranjang.length === 0) return;
+  // Jika ada item yang dipilih, checkout hanya item terpilih
+  const terpilih = keranjang.filter(i => i.selected);
+  const itemUntukCheckout = terpilih.length > 0 ? terpilih : keranjang;
+
+  if (itemUntukCheckout.length === 0) return;
 
   const nama = document.getElementById('keranjang-nama').value.trim();
   if (!nama) {
@@ -375,12 +436,12 @@ function checkoutViaWA() {
     return;
   }
 
-  const totalHarga = keranjang.reduce((s, i) => s + i.produk.price * i.qty, 0);
+  const totalHarga = itemUntukCheckout.reduce((s, i) => s + i.produk.price * i.qty, 0);
 
   let pesan = `Halo Admin UMKM Desa Rejomulyo! 👋\n\n`;
   pesan += `Saya *${nama}* ingin memesan:\n\n`;
 
-  keranjang.forEach((item, idx) => {
+  itemUntukCheckout.forEach((item, idx) => {
     pesan += `${idx + 1}. *${item.produk.name}*\n`;
     pesan += `   📦 ${item.qty} pcs × ${formatRupiah(item.produk.price)}\n`;
     pesan += `   👤 Penjual: ${item.produk.seller}\n`;
@@ -547,6 +608,7 @@ function hideSkeleton() {
 }
 
 function updateKategoriDropdown(kategoriList) {
+  // Update dropdown filter halaman utama
   const select = document.getElementById('filter-kategori');
   const current = select.value;
   select.innerHTML = '<option value="">Semua Kategori</option>';
@@ -557,14 +619,16 @@ function updateKategoriDropdown(kategoriList) {
     select.appendChild(opt);
   });
 
-  // Update datalist untuk form produk
-  const datalist = document.getElementById('kategori-list');
-  if (datalist) {
-    datalist.innerHTML = '';
+  // Update select dropdown di form produk
+  const fpCategory = document.getElementById('fp-category');
+  if (fpCategory) {
+    const currentVal = fpCategory.value;
+    fpCategory.innerHTML = '<option value="">-- Pilih Kategori --</option>';
     kategoriList.forEach(kat => {
       const opt = document.createElement('option');
-      opt.value = kat;
-      datalist.appendChild(opt);
+      opt.value = kat; opt.textContent = kat;
+      if (kat === currentVal) opt.selected = true;
+      fpCategory.appendChild(opt);
     });
   }
 }
@@ -980,6 +1044,136 @@ function bukaModalUserInfo() {
   bukaModal('modal-user-info');
 }
 
+/* ════════════════════════════════════════════════════════
+   ADMIN: MANAJEMEN KATEGORI
+════════════════════════════════════════════════════════ */
+
+async function fetchKategori() {
+  try {
+    const res  = await fetch(`${API}?action=get_categories`);
+    const json = await res.json();
+    if (json.success) {
+      daftarKategori = json.data.categories; // [{id, name}]
+      // Sinkronisasi semua dropdown kategori
+      const namaKategori = daftarKategori.map(k => k.name);
+      updateKategoriDropdown(namaKategori);
+    }
+  } catch (e) {
+    console.error('Gagal fetch kategori:', e);
+  }
+}
+
+function bukaModalKategori() {
+  renderDaftarKategori();
+  document.getElementById('input-kategori-baru').value = '';
+  document.getElementById('kategori-error').classList.add('hidden');
+  bukaModal('modal-kategori');
+  setTimeout(() => document.getElementById('input-kategori-baru').focus(), 100);
+}
+
+function renderDaftarKategori() {
+  const container = document.getElementById('daftar-kategori');
+  if (!container) return;
+
+  if (daftarKategori.length === 0) {
+    container.innerHTML = `
+      <div class="text-center py-8 text-gray-400">
+        <svg class="w-10 h-10 mx-auto mb-2 text-gray-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z" />
+        </svg>
+        <p class="text-sm">Belum ada kategori</p>
+        <p class="text-xs mt-1">Tambah kategori baru di atas</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = daftarKategori.map(kat => `
+    <div class="flex items-center justify-between bg-gray-50 hover:bg-primary-50 rounded-xl px-4 py-3 transition group">
+      <div class="flex items-center gap-2.5">
+        <div class="w-2 h-2 bg-primary-400 rounded-full"></div>
+        <span class="text-sm font-medium text-gray-700">${kat.name}</span>
+      </div>
+      <button onclick="hapusKategori(${kat.id}, '${kat.name.replace(/'/g, "\\'")}')"
+        class="opacity-0 group-hover:opacity-100 w-7 h-7 bg-red-50 hover:bg-red-100 text-red-400 hover:text-red-600 rounded-lg flex items-center justify-center transition text-xs">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  `).join('');
+}
+
+async function tambahKategori() {
+  const input    = document.getElementById('input-kategori-baru');
+  const errorEl  = document.getElementById('kategori-error');
+  const btnTambah = document.getElementById('btn-tambah-kategori');
+  const nama = input.value.trim();
+
+  errorEl.classList.add('hidden');
+  if (!nama) {
+    errorEl.textContent = 'Nama kategori tidak boleh kosong.';
+    errorEl.classList.remove('hidden');
+    input.focus();
+    return;
+  }
+
+  btnTambah.disabled = true;
+  btnTambah.textContent = 'Menyimpan...';
+
+  try {
+    const res  = await fetch(`${API}?action=add_category`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: nama }),
+    });
+    const json = await res.json();
+
+    if (json.success) {
+      input.value = '';
+      await fetchKategori();       // Refresh daftar kategori
+      renderDaftarKategori();      // Update tampilan modal
+      tampilkanToast(json.data.message, 'success');
+    } else {
+      errorEl.textContent = json.message;
+      errorEl.classList.remove('hidden');
+    }
+  } catch (err) {
+    errorEl.textContent = 'Koneksi gagal.';
+    errorEl.classList.remove('hidden');
+  } finally {
+    btnTambah.disabled = false;
+    btnTambah.innerHTML = `
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+      </svg>
+      Tambah`;
+  }
+}
+
+async function hapusKategori(id, nama) {
+  if (!confirm(`Hapus kategori "${nama}"? Produk yang menggunakan kategori ini tidak akan terpengaruh.`)) return;
+
+  try {
+    const res  = await fetch(`${API}?action=delete_category`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    const json = await res.json();
+
+    if (json.success) {
+      await fetchKategori();
+      renderDaftarKategori();
+      tampilkanToast(json.data.message, 'success');
+    } else {
+      tampilkanToast(json.message, 'error');
+    }
+  } catch (err) {
+    tampilkanToast('Koneksi gagal.', 'error');
+  }
+}
+
 /* ════════════════════════════════════════════════════════════
    LOKASI: Google Maps
 ════════════════════════════════════════════════════════════ */
@@ -1002,14 +1196,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Setup upload gambar
   setupUploadGambar();
 
-  // Cek auth dulu, lalu fetch produk
+  // Cek auth dulu, lalu fetch produk & kategori
   await cekStatusAuth();
   await fetchProduk();
+  await fetchKategori(); // Inisialisasi daftar kategori
 
   // Filter events
   document.getElementById('filter-kategori').addEventListener('change', terapkanFilter);
   document.getElementById('filter-sort').addEventListener('change', terapkanFilter);
   document.getElementById('filter-search').addEventListener('input', debounce(terapkanFilter, 300));
+
+  // Enter pada input tambah kategori
+  const inputKat = document.getElementById('input-kategori-baru');
+  if (inputKat) {
+    inputKat.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); tambahKategori(); }
+    });
+  }
 
   // Resize: re-render jika lebar layar berubah (untuk pagination responsif)
   let resizeTimer;
@@ -1048,3 +1251,4 @@ document.addEventListener('DOMContentLoaded', async () => {
     tutupModal('modal-detail');
   });
 });
+

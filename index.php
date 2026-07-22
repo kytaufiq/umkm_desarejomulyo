@@ -65,17 +65,17 @@
 
       <!-- Logo -->
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-500 flex items-center justify-center shadow">
-          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M3 9.75L12 4l9 5.75V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.75z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 21V12h6v9" />
-          </svg>
+        <!-- Logo di Header -->
+        <div class="flex items-center gap-3">
+          <img src="assets/products/logo.jpg" alt="Logo Desa Rejomulyo"
+            class="w-9 h-9 object-cover rounded-xl shadow-sm border border-gray-100" />
+
+          <div class="leading-tight">
+            <p class="font-heading font-extrabold text-sm text-gray-900 uppercase tracking-wider">UMKM</p>
+            <p class="text-[10px] text-primary-600 font-semibold uppercase tracking-widest -mt-0.5">Desa Rejomulyo</p>
+          </div>
         </div>
-        <div class="leading-tight">
-          <p class="font-heading font-extrabold text-sm text-gray-900 uppercase tracking-wider">UMKM</p>
-          <p class="text-[10px] text-primary-600 font-semibold uppercase tracking-widest -mt-0.5">Desa Rejomulyo</p>
-        </div>
+
       </div>
 
       <!-- Nav desktop -->
@@ -242,13 +242,23 @@
           <p class="text-xs text-primary-600">Anda dapat menambah, mengedit, dan menghapus produk.</p>
         </div>
       </div>
-      <button id="btn-tambah-produk-admin" onclick="bukaModalTambahAdmin()"
-        class="inline-flex items-center gap-2 bg-primary-500 hover:bg-primary-600 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow transition-all duration-200 hover:-translate-y-0.5">
-        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-        </svg>
-        Tambah Produk
-      </button>
+      <div class="flex items-center gap-2">
+        <!-- Tombol Kelola Kategori -->
+        <button id="btn-kelola-kategori" onclick="bukaModalKategori()"
+          class="inline-flex items-center gap-2 bg-white hover:bg-primary-50 border border-primary-300 text-primary-700 text-sm font-semibold px-3 py-2.5 rounded-xl transition-all duration-200">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z" />
+          </svg>
+          Kelola Kategori
+        </button>
+        <button id="btn-tambah-produk-admin" onclick="bukaModalTambahAdmin()"
+          class="inline-flex items-center gap-2 bg-primary-500 hover:bg-primary-600 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow transition-all duration-200 hover:-translate-y-0.5">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          Tambah Produk
+        </button>
+      </div>
     </div>
 
     <!-- Tombol tambah produk (untuk user biasa) -->
@@ -376,8 +386,9 @@
       <!-- Map container -->
       <div class="relative rounded-3xl overflow-hidden shadow-xl border border-gray-200 max-w-4xl mx-auto">
         <div class="map-click-overlay" onclick="bukaGoogleMaps()" title="Klik untuk buka di Google Maps"></div>
-        <iframe id="google-map-frame" src="https://maps.google.com/maps?q=Rejomulyo,Kec.+Jati+Agung,+Lampung+Selatan&z=15&output=embed"
-          width="100%" height="420" style="border:0; display:block;" allowfullscreen="" loading="lazy"
+        <iframe id="google-map-frame"
+          src="https://maps.google.com/maps?q=Rejomulyo,Kec.+Jati+Agung,+Lampung+Selatan&z=15&output=embed" width="100%"
+          height="420" style="border:0; display:block;" allowfullscreen="" loading="lazy"
           referrerpolicy="no-referrer-when-downgrade" title="Lokasi Desa Rejomulyo di Google Maps">
         </iframe>
         <!-- Overlay gradient bottom -->
@@ -386,7 +397,7 @@
         </div>
       </div>
 
-      <!-- Tombol buka Google Maps -->
+      <!-- Tombol buka Google Maps --><!-- Logo -->
       <div class="flex justify-center mt-6">
         <button onclick="bukaGoogleMaps()"
           class="inline-flex items-center gap-3 bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-base px-8 py-4 rounded-2xl shadow-lg shadow-red-200 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
@@ -410,20 +421,20 @@
   <footer class="bg-gray-900 text-gray-400 py-10">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
       <div class="flex items-center justify-center gap-3 mb-4">
-        <div class="w-8 h-8 rounded-xl bg-primary-500 flex items-center justify-center shadow">
-          <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M3 9.75L12 4l9 5.75V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.75z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 21V12h6v9" />
-          </svg>
-        </div>
-        <div class="text-left">
-          <p class="font-heading font-bold text-white text-sm uppercase tracking-wider">UMKM Desa Rejomulyo</p>
-        </div>
+        <!-- Logo di Footer -->
+          <div class="flex items-center justify-center gap-3 mb-4">
+            <img src="assets/products/logo.jpg" alt="Logo Desa Rejomulyo"
+              class="w-8 h-8 object-cover rounded-xl shadow border border-gray-800" />
+
+            <div class="text-left">
+              <p class="font-heading font-bold text-white text-sm uppercase tracking-wider">UMKM Desa Rejomulyo</p>
+            </div>
+          </div>
       </div>
       <p class="text-sm text-gray-500 mb-1">Katalog Produk Unggulan Warga Desa Rejomulyo</p>
-      <p class="text-xs text-gray-600">&copy; <span id="footer-year"></span> UMKM Desa Rejomulyo. All rights reserved.
+      <p class="text-xs text-gray-600 mb-2">&copy; <span id="footer-year"></span> Katalog UMKM Desa Rejomulyo. All rights reserved.
       </p>
+      <p class="text-xs text-gray-700 font-medium">Dikembangkan oleh <span class="text-primary-500 font-semibold">KKN Periode II Universitas Lampung 2026</span></p>
     </div>
   </footer>
 
@@ -608,6 +619,13 @@
             </svg>
             Kosongkan
           </button>
+          <button id="btn-hapus-terpilih" onclick="hapusTerpilih()"
+            class="hidden flex-shrink-0 inline-flex items-center gap-1.5 bg-orange-50 hover:bg-orange-100 text-orange-500 text-xs font-semibold px-3 py-2.5 rounded-xl transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+            Hapus Terpilih
+          </button>
           <button id="btn-checkout-wa" onclick="checkoutViaWA()"
             class="flex-1 inline-flex items-center justify-center gap-2 bg-wa hover:bg-wa-dark text-white font-bold text-sm rounded-xl py-3 shadow-lg shadow-wa/25 transition-all hover:-translate-y-0.5">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
@@ -702,13 +720,17 @@
           </div>
           <div>
             <label class="form-label">Kategori *</label>
-            <input id="fp-category" type="text" placeholder="Camilan" class="form-input" list="kategori-list"
-              required />
-            <datalist id="kategori-list"></datalist>
+            <select id="fp-category" class="form-input" required>
+              <option value="">-- Pilih Kategori --</option>
+            </select>
+            <p class="text-xs text-gray-400 mt-1">Kategori bisa dikelola Admin melalui tombol "Kelola Kategori".</p>
           </div>
           <div>
-            <label class="form-label">Harga (Rp) *</label>
-            <input id="fp-price" type="number" min="1" placeholder="15000" class="form-input" required />
+            <label class="form-label">
+              Harga (Rp) *
+              <span class="text-gray-400 font-normal text-xs ml-1">&nbsp;contoh: 15000 = Rp 15.000</span>
+            </label>
+            <input id="fp-price" type="number" min="1" placeholder="Contoh: 15000" class="form-input" required />
           </div>
           <div class="col-span-2">
             <label class="form-label">Deskripsi</label>
@@ -844,6 +866,59 @@
         </svg>
         Hubungi Admin
       </a>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════
+     MODAL: Manajemen Kategori (Admin)
+════════════════════════════════════════════════════════ -->
+  <div id="modal-kategori" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="kategori-title">
+    <div class="modal-box max-w-md w-full max-h-[92vh] flex flex-col">
+      <!-- Header -->
+      <div class="flex items-center justify-between mb-5 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 bg-primary-100 rounded-xl flex items-center justify-center">
+            <svg class="w-5 h-5 text-primary-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z" />
+            </svg>
+          </div>
+          <div>
+            <h2 id="kategori-title" class="font-heading font-black text-xl text-gray-900">Kelola Kategori</h2>
+            <p class="text-xs text-gray-400">Tambah atau hapus kategori produk</p>
+          </div>
+        </div>
+        <button class="modal-close-btn-sm" onclick="tutupModal('modal-kategori')" aria-label="Tutup">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Form tambah kategori -->
+      <div class="shrink-0 mb-4">
+        <div class="flex gap-2">
+          <input id="input-kategori-baru" type="text" placeholder="Nama kategori baru..."
+            class="flex-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-400 transition" />
+          <button id="btn-tambah-kategori" onclick="tambahKategori()"
+            class="inline-flex items-center gap-1.5 bg-primary-500 hover:bg-primary-600 text-white font-bold text-sm px-4 py-2.5 rounded-xl transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+            </svg>
+            Tambah
+          </button>
+        </div>
+        <p id="kategori-error" class="hidden text-xs text-red-500 mt-2 bg-red-50 px-3 py-1.5 rounded-lg"></p>
+      </div>
+
+      <!-- Daftar kategori -->
+      <div id="daftar-kategori" class="overflow-y-auto flex-1 space-y-2">
+        <!-- diisi JS -->
+      </div>
+
+      <!-- Info -->
+      <p class="text-xs text-gray-400 mt-4 shrink-0 text-center">
+        Perubahan kategori langsung tersinkron ke semua form produk.
+      </p>
     </div>
   </div>
 

@@ -41,9 +41,27 @@ try {
             location      TEXT    NOT NULL DEFAULT '',
             image_url     TEXT    NOT NULL DEFAULT '',
             whatsapp_link TEXT    NOT NULL DEFAULT '',
+            maps_url      TEXT             DEFAULT '',
             created_at    DATETIME DEFAULT (datetime('now','localtime'))
         )
     ");
+
+    // ── Buat tabel categories ──────────────────────────────
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS categories (
+            id   INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE
+        )
+    ");
+
+    // Isi kategori awal jika kosong
+    $catCount = $pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn();
+    if ($catCount == 0) {
+        $insKat = $pdo->prepare("INSERT OR IGNORE INTO categories (name) VALUES (?)");
+        foreach (['Camilan', 'Makanan Tradisional', 'Minuman', 'Kerajinan'] as $kat) {
+            $insKat->execute([$kat]);
+        }
+    }
 
     // ── Cek apakah sudah ada data ────────────────────────────
     $existing = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
