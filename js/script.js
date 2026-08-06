@@ -6,16 +6,19 @@
  */
 
 // ── State Global ────────────────────────────────────────────
-let isAdmin        = false;
-let adminWa        = '6281234567890';
-let daftarProduk   = [];
+let isAdmin = false;
+let adminWa = '6282282516921';
+let daftarProduk = [];
 let produkTerfilter = [];
-let produkAktif    = null;  // produk yang dibuka di detail
-let hapusProdukId  = null;  // id produk yang akan dihapus
+let produkAktif = null;  // produk yang dibuka di detail
+let hapusProdukId = null;  // id produk yang akan dihapus
 let daftarKategori = [];    // [{id, name}] dari API
 
 // ── State Keranjang ──────────────────────────────────────────
 let keranjang = []; // [{produk: {...}, qty: N}]
+let hapusKategoriId   = null; // id kategori yang akan dihapus
+let hapusKategoriNama = '';   // nama kategori yang akan dihapus
+let editingKategoriId = null; // id kategori yang sedang di-edit (null = mode tambah)
 
 // ── State Pagination ─────────────────────────────────────────
 let halamanSekarang = 1;
@@ -37,7 +40,7 @@ function animasiCounter(el, target, durasi = 700) {
   const mulai = performance.now();
   const step = (waktu) => {
     const progres = Math.min((waktu - mulai) / durasi, 1);
-    const eased   = 1 - Math.pow(1 - progres, 3);
+    const eased = 1 - Math.pow(1 - progres, 3);
     el.textContent = Math.round(eased * target);
     if (progres < 1) requestAnimationFrame(step);
   };
@@ -65,8 +68,8 @@ function tampilkanToast(pesan, tipe = 'success') {
 
   const warna = {
     success: 'bg-green-500',
-    error:   'bg-red-500',
-    info:    'bg-blue-500',
+    error: 'bg-red-500',
+    info: 'bg-blue-500',
     warning: 'bg-amber-500',
   }[tipe] || 'bg-gray-700';
 
@@ -125,7 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function cekStatusAuth() {
   try {
-    const res  = await fetch(`${API}?action=check_auth`);
+    const res = await fetch(`${API}?action=check_auth`);
     const json = await res.json();
     if (json.success) {
       isAdmin = json.data.is_admin;
@@ -138,11 +141,11 @@ async function cekStatusAuth() {
 }
 
 function updateUIAuth() {
-  const badge        = document.getElementById('admin-badge');
-  const btnAuth      = document.getElementById('btn-auth');
-  const authLabel    = document.getElementById('auth-label');
+  const badge = document.getElementById('admin-badge');
+  const btnAuth = document.getElementById('btn-auth');
+  const authLabel = document.getElementById('auth-label');
   const adminToolbar = document.getElementById('admin-toolbar');
-  const userAddBtn   = document.getElementById('user-add-btn-wrap');
+  const userAddBtn = document.getElementById('user-add-btn-wrap');
 
   if (isAdmin) {
     badge.classList.remove('hidden');
@@ -185,16 +188,16 @@ async function submitLogin(e) {
   e.preventDefault();
   const username = document.getElementById('login-username').value.trim();
   const password = document.getElementById('login-password').value;
-  const errorEl  = document.getElementById('login-error');
-  const spinner  = document.getElementById('login-spinner');
-  const btnText  = document.getElementById('login-btn-text');
+  const errorEl = document.getElementById('login-error');
+  const spinner = document.getElementById('login-spinner');
+  const btnText = document.getElementById('login-btn-text');
 
   errorEl.classList.add('hidden');
   spinner.classList.remove('hidden');
   btnText.textContent = 'Memproses...';
 
   try {
-    const res  = await fetch(`${API}?action=login`, {
+    const res = await fetch(`${API}?action=login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password }),
@@ -223,7 +226,7 @@ async function submitLogin(e) {
 async function submitLogout() {
   try {
     await fetch(`${API}?action=logout`, { method: 'POST' });
-  } catch (e) {}
+  } catch (e) { }
   isAdmin = false;
   updateUIAuth();
   renderProduk(produkTerfilter);
@@ -280,17 +283,17 @@ function bukaModalKeranjang() {
 }
 
 function renderKeranjang() {
-  const list      = document.getElementById('keranjang-list');
-  const empty     = document.getElementById('keranjang-empty');
-  const footer    = document.getElementById('keranjang-footer');
-  const subtitle  = document.getElementById('keranjang-subtitle');
-  const totalEl   = document.getElementById('keranjang-total');
+  const list = document.getElementById('keranjang-list');
+  const empty = document.getElementById('keranjang-empty');
+  const footer = document.getElementById('keranjang-footer');
+  const subtitle = document.getElementById('keranjang-subtitle');
+  const totalEl = document.getElementById('keranjang-total');
 
   const totalItem = keranjang.reduce((s, i) => s + i.qty, 0);
   const totalHarga = keranjang.reduce((s, i) => s + i.produk.price * i.qty, 0);
 
   subtitle.textContent = `${totalItem} produk dipilih`;
-  totalEl.textContent  = formatRupiah(totalHarga);
+  totalEl.textContent = formatRupiah(totalHarga);
 
   if (keranjang.length === 0) {
     list.innerHTML = '';
@@ -381,18 +384,18 @@ function toggleSeleksiItem(id, checked) {
   updateTombolTerpilih();
   // Update total berdasarkan seleksi
   const terpilih = keranjang.filter(i => i.selected);
-  const totalEl  = document.getElementById('keranjang-total');
+  const totalEl = document.getElementById('keranjang-total');
   const subtitle = document.getElementById('keranjang-subtitle');
   if (terpilih.length > 0) {
     const totalHarga = terpilih.reduce((s, i) => s + i.produk.price * i.qty, 0);
-    const totalItem  = terpilih.reduce((s, i) => s + i.qty, 0);
-    totalEl.textContent  = formatRupiah(totalHarga);
+    const totalItem = terpilih.reduce((s, i) => s + i.qty, 0);
+    totalEl.textContent = formatRupiah(totalHarga);
     subtitle.textContent = `${totalItem} produk dipilih`;
   } else {
     // Tidak ada yang dipilih: tampilkan semua
     const totalHarga = keranjang.reduce((s, i) => s + i.produk.price * i.qty, 0);
-    const totalItem  = keranjang.reduce((s, i) => s + i.qty, 0);
-    totalEl.textContent  = formatRupiah(totalHarga);
+    const totalItem = keranjang.reduce((s, i) => s + i.qty, 0);
+    totalEl.textContent = formatRupiah(totalHarga);
     subtitle.textContent = `${totalItem} produk`;
   }
 }
@@ -426,6 +429,7 @@ function checkoutViaWA() {
 
   if (itemUntukCheckout.length === 0) return;
 
+  // ── Validasi nama pembeli ───────────────────────────────────
   const nama = document.getElementById('keranjang-nama').value.trim();
   if (!nama) {
     const inp = document.getElementById('keranjang-nama');
@@ -436,12 +440,135 @@ function checkoutViaWA() {
     return;
   }
 
-  const totalHarga = itemUntukCheckout.reduce((s, i) => s + i.produk.price * i.qty, 0);
+  // ── Deteksi multi-vendor: cek nomor WA unik dalam item checkout ──
+  const grupVendor = {}; // { waNumber: [item, ...] }
+  itemUntukCheckout.forEach(item => {
+    const wa = normalisasiWA(item.produk.whatsapp_link || '') || '__admin__';
+    if (!grupVendor[wa]) grupVendor[wa] = [];
+    grupVendor[wa].push(item);
+  });
 
-  let pesan = `Halo Admin UMKM Desa Rejomulyo! 👋\n\n`;
+  const jumlahVendor = Object.keys(grupVendor).length;
+
+  if (jumlahVendor > 1) {
+    // Ada lebih dari 1 vendor → tampilkan modal konflik
+    tampilkanModalVendorKonflik(grupVendor, nama);
+    return;
+  }
+
+  // ── Single vendor: lanjutkan checkout normal ────────────────────
+  kirimPesanWA(itemUntukCheckout, nama);
+}
+
+/**
+ * Tampilkan modal konflik vendor dengan daftar grup per penjual
+ */
+function tampilkanModalVendorKonflik(grupVendor, nama) {
+  const container = document.getElementById('vendor-konflik-list');
+  if (!container) return;
+
+  // Simpan nama pembeli ke data modal untuk dipakai saat checkout per-vendor
+  document.getElementById('modal-vendor-konflik').dataset.namaPembeli = nama;
+
+  let html = '';
+  let vendorIdx = 0;
+  for (const [wa, items] of Object.entries(grupVendor)) {
+    vendorIdx++;
+    const seller  = items[0].produk.seller;
+    const subtotal = items.reduce((s, i) => s + i.produk.price * i.qty, 0);
+    const waDisplay = wa === '__admin__' ? 'Admin UMKM' : `+${wa}`;
+
+    html += `
+      <div class="vendor-konflik-card rounded-2xl border border-gray-200 overflow-hidden mb-3">
+        <!-- Header vendor -->
+        <div class="flex items-center justify-between bg-gray-50 px-4 py-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center shrink-0">
+              <span class="text-primary-700 font-bold text-xs">${vendorIdx}</span>
+            </div>
+            <div>
+              <p class="font-semibold text-gray-800 text-sm">${seller}</p>
+              <p class="text-xs text-gray-400">${waDisplay} &middot; ${items.length} produk</p>
+            </div>
+          </div>
+          <button
+            onclick="checkoutSatuVendor('${wa}', this)"
+            class="checkout-vendor-btn inline-flex items-center gap-1.5 bg-wa hover:bg-wa-dark text-white text-xs font-bold px-3 py-2 rounded-xl transition-all shadow-sm shadow-wa/25">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+            Pesan
+          </button>
+        </div>
+        <!-- Daftar produk vendor -->
+        <div class="divide-y divide-gray-100">
+          ${items.map(item => `
+            <div class="flex items-center gap-3 px-4 py-2.5">
+              <img src="${item.produk.image_url || 'https://placehold.co/40x40/fef3c7/d97706?text=P'}" alt="${item.produk.name}"
+                class="w-9 h-9 rounded-lg object-cover shrink-0 border border-gray-100"
+                onerror="this.src='https://placehold.co/40x40/fef3c7/d97706?text=P'" />
+              <div class="flex-1 min-w-0">
+                <p class="text-xs font-semibold text-gray-800 line-clamp-1">${item.produk.name}</p>
+                <p class="text-xs text-gray-400">${item.qty} pcs &times; ${formatRupiah(item.produk.price)}</p>
+              </div>
+              <p class="text-xs font-bold text-primary-600 shrink-0">${formatRupiah(item.produk.price * item.qty)}</p>
+            </div>
+          `).join('')}
+        </div>
+        <!-- Subtotal vendor -->
+        <div class="flex justify-end bg-gray-50 px-4 py-2 border-t border-gray-100">
+          <span class="text-xs text-gray-500">Subtotal: </span>
+          <span class="text-xs font-bold text-gray-800 ml-1">${formatRupiah(subtotal)}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  container.innerHTML = html;
+  bukaModal('modal-vendor-konflik');
+}
+
+// Referensi grup vendor saat modal konflik terbuka (untuk aksi checkout per-vendor)
+let _grupVendorAktif = {};
+
+/**
+ * Checkout hanya untuk 1 vendor tertentu (dipanggil dari tombol di modal konflik)
+ */
+function checkoutSatuVendor(waKey, btnEl) {
+  const nama = document.getElementById('modal-vendor-konflik').dataset.namaPembeli || '';
+
+  // Ambil kembali grup dari keranjang aktif
+  const terpilih = keranjang.filter(i => i.selected);
+  const sumber   = terpilih.length > 0 ? terpilih : keranjang;
+
+  const itemsVendor = sumber.filter(item => {
+    const wa = normalisasiWA(item.produk.whatsapp_link || '') || '__admin__';
+    return wa === waKey;
+  });
+
+  if (itemsVendor.length === 0) return;
+
+  // Animasi tombol
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = `<svg class="animate-spin w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> Membuka...`;
+    setTimeout(() => {
+      btnEl.disabled = false;
+      btnEl.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> Pesan`;
+    }, 2000);
+  }
+
+  kirimPesanWA(itemsVendor, nama);
+}
+
+/**
+ * Susun pesan WA dan buka link untuk item checkout
+ */
+function kirimPesanWA(items, nama) {
+  const totalHarga = items.reduce((s, i) => s + i.produk.price * i.qty, 0);
+
+  let pesan = `Halo! 👋\n\n`;
   pesan += `Saya *${nama}* ingin memesan:\n\n`;
 
-  itemUntukCheckout.forEach((item, idx) => {
+  items.forEach((item, idx) => {
     pesan += `${idx + 1}. *${item.produk.name}*\n`;
     pesan += `   📦 ${item.qty} pcs × ${formatRupiah(item.produk.price)}\n`;
     pesan += `   👤 Penjual: ${item.produk.seller}\n`;
@@ -452,8 +579,8 @@ function checkoutViaWA() {
   pesan += `💳 *Total: ${formatRupiah(totalHarga)}*\n\n`;
   pesan += `Mohon konfirmasi ketersediaan dan info pembayaran. Terima kasih! 🙏`;
 
-  const waNo = normalisasiWA(adminWa);
-  window.open(`https://wa.me/${waNo}?text=${encodeURIComponent(pesan)}`, '_blank', 'noopener,noreferrer');
+  const waPenjual = normalisasiWA(items[0].produk.whatsapp_link || adminWa);
+  window.open(`https://wa.me/${waPenjual}?text=${encodeURIComponent(pesan)}`, '_blank', 'noopener,noreferrer');
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -463,7 +590,7 @@ function checkoutViaWA() {
 function hitungItemPerHalaman() {
   const w = window.innerWidth;
   if (w >= 1024) return 12; // lg: 4 col × 3 baris
-  if (w >= 768)  return 9;  // md: 3 col × 3 baris
+  if (w >= 768) return 9;  // md: 3 col × 3 baris
   return 6;                 // sm: 2 col × 3 baris
 }
 
@@ -542,19 +669,19 @@ async function fetchProduk(params = {}) {
   tampilkanSkeleton();
 
   const queryStr = new URLSearchParams({
-    action:   'get_products',
+    action: 'get_products',
     category: params.category || '',
-    search:   params.search   || '',
-    sort:     params.sort     || 'default',
+    search: params.search || '',
+    sort: params.sort || 'default',
   }).toString();
 
   try {
-    const res  = await fetch(`${API}?${queryStr}`);
+    const res = await fetch(`${API}?${queryStr}`);
     const json = await res.json();
 
     if (!json.success) throw new Error(json.message);
 
-    daftarProduk    = json.data.products;
+    daftarProduk = json.data.products;
     produkTerfilter = [...daftarProduk];
 
     // Update kategori dropdown
@@ -563,9 +690,9 @@ async function fetchProduk(params = {}) {
     // Update stats hero
     const kategoriUnik = json.data.categories.length;
     const totalEl = document.getElementById('stat-total');
-    const katEl   = document.getElementById('stat-kategori');
+    const katEl = document.getElementById('stat-kategori');
     animasiCounter(totalEl, json.data.total);
-    animasiCounter(katEl,   kategoriUnik);
+    animasiCounter(katEl, kategoriUnik);
 
     halamanSekarang = 1;
     hideSkeleton();
@@ -582,7 +709,7 @@ async function fetchProduk(params = {}) {
 
 function tampilkanSkeleton() {
   const skeleton = document.getElementById('skeleton-grid');
-  const grid     = document.getElementById('product-grid');
+  const grid = document.getElementById('product-grid');
   skeleton.classList.remove('hidden');
   grid.classList.add('hidden');
   document.getElementById('empty-state').classList.add('hidden');
@@ -635,9 +762,9 @@ function updateKategoriDropdown(kategoriList) {
 
 // ── Render kartu produk ──────────────────────────────────────
 function renderProduk(daftar) {
-  const grid      = document.getElementById('product-grid');
-  const emptyEl   = document.getElementById('empty-state');
-  const countEl   = document.getElementById('result-count');
+  const grid = document.getElementById('product-grid');
+  const emptyEl = document.getElementById('empty-state');
+  const countEl = document.getElementById('result-count');
 
   grid.innerHTML = '';
 
@@ -654,9 +781,9 @@ function renderProduk(daftar) {
   countEl.textContent = `${daftar.length} produk`;
 
   // Ambil slice untuk halaman saat ini
-  const ipp   = hitungItemPerHalaman();
+  const ipp = hitungItemPerHalaman();
   const start = (halamanSekarang - 1) * ipp;
-  const end   = start + ipp;
+  const end = start + ipp;
   const slice = daftar.slice(start, end);
 
   grid.innerHTML = slice.map((p, i) => buatKartu(p, i)).join('');
@@ -677,7 +804,7 @@ function renderProduk(daftar) {
         tambahKeKeranjang(id);
         return;
       }
-      if (e.target.closest('.btn-edit'))  { bukaModalEditAdmin(id); return; }
+      if (e.target.closest('.btn-edit')) { bukaModalEditAdmin(id); return; }
       if (e.target.closest('.btn-hapus')) { bukaModalHapus(id); return; }
       bukaDetail(id);
     });
@@ -690,7 +817,7 @@ function renderProduk(daftar) {
 // ── Buat HTML kartu produk ───────────────────────────────────
 function buatKartu(produk, index) {
   const harga = formatRupiah(produk.price);
-  const img   = produk.image_url
+  const img = produk.image_url
     ? (produk.image_url.startsWith('http') ? produk.image_url : produk.image_url)
     : 'https://placehold.co/400x300/fef3c7/d97706?text=Produk';
 
@@ -730,7 +857,10 @@ function buatKartu(produk, index) {
       <div class="flex flex-col flex-1 p-4 gap-2">
         <h3 class="font-heading font-bold text-gray-900 text-sm sm:text-base leading-snug line-clamp-2">${produk.name}</h3>
         <p class="text-primary-600 font-bold text-base sm:text-lg">${harga}</p>
-        <p class="text-gray-400 text-xs leading-relaxed line-clamp-2 flex-1">${produk.description}</p>
+        ${produk.description && produk.description.trim()
+          ? `<p class="text-gray-400 text-xs leading-relaxed line-clamp-2 flex-1">${produk.description}</p>`
+          : '<span class="flex-1"></span>'
+        }
         <!-- Tombol aksi -->
         <div class="flex gap-2 mt-2">
           <!-- Tambah ke Keranjang -->
@@ -759,21 +889,21 @@ function buatKartu(produk, index) {
 
 function terapkanFilter() {
   const kategori = document.getElementById('filter-kategori').value;
-  const sort     = document.getElementById('filter-sort').value;
-  const search   = document.getElementById('filter-search').value.trim().toLowerCase();
+  const sort = document.getElementById('filter-sort').value;
+  const search = document.getElementById('filter-search').value.trim().toLowerCase();
 
   let hasil = [...daftarProduk];
   if (kategori) hasil = hasil.filter(p => p.category === kategori);
-  if (search)   hasil = hasil.filter(p =>
+  if (search) hasil = hasil.filter(p =>
     p.name.toLowerCase().includes(search) ||
     p.description.toLowerCase().includes(search) ||
     p.seller.toLowerCase().includes(search)
   );
 
   switch (sort) {
-    case 'harga-asc':  hasil.sort((a, b) => a.price - b.price); break;
+    case 'harga-asc': hasil.sort((a, b) => a.price - b.price); break;
     case 'harga-desc': hasil.sort((a, b) => b.price - a.price); break;
-    case 'nama':       hasil.sort((a, b) => a.name.localeCompare(b.name, 'id')); break;
+    case 'nama': hasil.sort((a, b) => a.name.localeCompare(b.name, 'id')); break;
   }
 
   produkTerfilter = hasil;
@@ -793,15 +923,23 @@ function bukaDetail(id) {
   const img = produk.image_url
     ? (produk.image_url.startsWith('http') ? produk.image_url : produk.image_url)
     : 'https://placehold.co/400x300/fef3c7/d97706?text=Produk';
-  document.getElementById('detail-img').src            = img;
-  document.getElementById('detail-img').alt            = produk.name;
-  document.getElementById('detail-title').textContent  = produk.name;
-  document.getElementById('detail-harga').textContent  = formatRupiah(produk.price);
-  document.getElementById('detail-deskripsi').textContent = produk.description;
-  document.getElementById('detail-penjual').textContent   = produk.seller;
+  document.getElementById('detail-img').src = img;
+  document.getElementById('detail-img').alt = produk.name;
+  document.getElementById('detail-title').textContent = produk.name;
+  document.getElementById('detail-harga').textContent = formatRupiah(produk.price);
+
+  // ── Fix 2: Sembunyikan elemen deskripsi jika kosong ─────────
+  const descWrap = document.getElementById('detail-deskripsi').closest('div');
+  if (produk.description && produk.description.trim()) {
+    document.getElementById('detail-deskripsi').textContent = produk.description;
+    descWrap.classList.remove('hidden');
+  } else {
+    descWrap.classList.add('hidden');
+  }
+  document.getElementById('detail-penjual').textContent = produk.seller;
   document.getElementById('detail-lokasi-text').textContent = produk.location;
   document.getElementById('detail-kategori-badge').textContent = produk.category;
-  document.getElementById('wa-qty').value  = '1';
+  document.getElementById('wa-qty').value = '1';
   document.getElementById('wa-name').value = '';
   document.getElementById('wa-note').value = '';
 
@@ -818,11 +956,11 @@ function bukaDetail(id) {
 }
 
 function bukaWhatsApp(produk, qty, nama, catatan) {
-  let pesan  = `Halo, saya ingin memesan:\n\n`;
+  let pesan = `Halo, saya ingin memesan:\n\n`;
   pesan += `🛒 *${produk.name}*\n`;
   pesan += `💰 Harga: ${formatRupiah(produk.price)}/pcs\n`;
   pesan += `📦 Jumlah: ${qty} pcs\n`;
-  if (nama)    pesan += `👤 Nama: ${nama}\n`;
+  if (nama) pesan += `👤 Nama: ${nama}\n`;
   if (catatan) pesan += `📝 Catatan: ${catatan}\n`;
   pesan += `\nMohon konfirmasi ketersediaan dan total harganya. Terima kasih! 🙏`;
 
@@ -852,10 +990,10 @@ function setupUploadGambar() {
     // Preview
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const wrap    = document.getElementById('img-preview-wrap');
-      const imgEl   = document.getElementById('img-preview');
-      const label   = document.getElementById('upload-label');
-      imgEl.src     = ev.target.result;
+      const wrap = document.getElementById('img-preview-wrap');
+      const imgEl = document.getElementById('img-preview');
+      const label = document.getElementById('upload-label');
+      imgEl.src = ev.target.result;
       wrap.classList.remove('hidden');
       label.classList.add('hidden');
     };
@@ -864,12 +1002,20 @@ function setupUploadGambar() {
 }
 
 function hapusGambar() {
-  const input = document.getElementById('fp-gambar');
-  const wrap  = document.getElementById('img-preview-wrap');
-  const label = document.getElementById('upload-label');
+  const input    = document.getElementById('fp-gambar');
+  const wrap     = document.getElementById('img-preview-wrap');
+  const label    = document.getElementById('upload-label');
   const imgField = document.getElementById('fp-image');
-  input.value  = '';
-  imgField.value = '';
+  const delFlag  = document.getElementById('fp-image-deleted');
+
+  input.value    = '';   // kosongkan file input
+  imgField.value = '';   // kosongkan hidden URL
+  if (delFlag) delFlag.value = '1';  // ── Fix 4: tandai gambar dihapus
+
+  // Reset src preview agar tidak menyisakan gambar lama di memori
+  const imgEl = document.getElementById('img-preview');
+  if (imgEl) imgEl.src = '';
+
   wrap.classList.add('hidden');
   label.classList.remove('hidden');
 }
@@ -879,16 +1025,16 @@ function hapusGambar() {
 ════════════════════════════════════════════════════════════ */
 
 function resetFormProduk() {
-  document.getElementById('form-produk-id').value    = '';
-  document.getElementById('fp-name').value           = '';
-  document.getElementById('fp-category').value       = '';
-  document.getElementById('fp-price').value          = '';
-  document.getElementById('fp-description').value    = '';
-  document.getElementById('fp-seller').value         = '';
-  document.getElementById('fp-location').value       = '';
-  document.getElementById('fp-image').value          = '';
-  document.getElementById('fp-maps-url').value       = '';
-  document.getElementById('fp-wa').value             = '';
+  document.getElementById('form-produk-id').value = '';
+  document.getElementById('fp-name').value = '';
+  document.getElementById('fp-category').value = '';
+  document.getElementById('fp-price').value = '';
+  document.getElementById('fp-description').value = '';
+  document.getElementById('fp-seller').value = '';
+  document.getElementById('fp-location').value = '';
+  document.getElementById('fp-image').value = '';
+  document.getElementById('fp-maps-url').value = '';
+  document.getElementById('fp-wa').value = '';
   document.getElementById('form-produk-error').classList.add('hidden');
 
   // Reset upload gambar
@@ -900,8 +1046,11 @@ function resetFormProduk() {
 
 function bukaModalTambahAdmin() {
   resetFormProduk();
+  // ── Fix 4: Pastikan flag hapus gambar direset saat tambah produk baru
+  const delFlag = document.getElementById('fp-image-deleted');
+  if (delFlag) delFlag.value = '0';
   document.getElementById('form-produk-title').textContent = 'Tambah Produk Baru';
-  document.getElementById('simpan-btn-text').textContent   = 'Simpan Produk';
+  document.getElementById('simpan-btn-text').textContent = 'Simpan Produk';
   bukaModal('modal-produk-form');
   setTimeout(() => document.getElementById('fp-name').focus(), 100);
 }
@@ -911,37 +1060,41 @@ function bukaModalEditAdmin(id) {
   if (!produk) return;
 
   resetFormProduk();
-  document.getElementById('form-produk-id').value   = produk.id;
-  document.getElementById('fp-name').value          = produk.name;
-  document.getElementById('fp-category').value      = produk.category;
-  document.getElementById('fp-price').value         = produk.price;
-  document.getElementById('fp-description').value   = produk.description;
-  document.getElementById('fp-seller').value        = produk.seller;
-  document.getElementById('fp-location').value      = produk.location;
-  document.getElementById('fp-image').value         = produk.image_url || '';
-  document.getElementById('fp-maps-url').value      = produk.maps_url || '';
-  document.getElementById('fp-wa').value            = produk.whatsapp_link || '';
+  document.getElementById('form-produk-id').value = produk.id;
+  document.getElementById('fp-name').value = produk.name;
+  document.getElementById('fp-category').value = produk.category;
+  document.getElementById('fp-price').value = produk.price;
+  document.getElementById('fp-description').value = produk.description;
+  document.getElementById('fp-seller').value = produk.seller;
+  document.getElementById('fp-location').value = produk.location;
+  document.getElementById('fp-image').value = produk.image_url || '';
+  document.getElementById('fp-maps-url').value = produk.maps_url || '';
+  document.getElementById('fp-wa').value = produk.whatsapp_link || '';
 
   // Tampilkan gambar lama jika ada
   if (produk.image_url) {
     const wrap  = document.getElementById('img-preview-wrap');
     const imgEl = document.getElementById('img-preview');
     const label = document.getElementById('upload-label');
-    imgEl.src   = produk.image_url.startsWith('http') ? produk.image_url : produk.image_url;
+    imgEl.src   = produk.image_url;
     wrap.classList.remove('hidden');
     label.classList.add('hidden');
   }
 
+  // ── Fix 4: Reset flag hapus gambar saat buka edit ───────────
+  const delFlag = document.getElementById('fp-image-deleted');
+  if (delFlag) delFlag.value = '0';
+
   document.getElementById('form-produk-title').textContent = 'Edit Produk';
-  document.getElementById('simpan-btn-text').textContent   = 'Perbarui Produk';
+  document.getElementById('simpan-btn-text').textContent = 'Perbarui Produk';
   bukaModal('modal-produk-form');
 }
 
 async function submitProdukForm(e) {
   e.preventDefault();
-  const id      = document.getElementById('form-produk-id').value;
-  const isEdit  = id !== '';
-  const action  = isEdit ? 'edit_product' : 'add_product';
+  const id = document.getElementById('form-produk-id').value;
+  const isEdit = id !== '';
+  const action = isEdit ? 'edit_product' : 'add_product';
   const errorEl = document.getElementById('form-produk-error');
   const spinner = document.getElementById('simpan-spinner');
   const btnText = document.getElementById('simpan-btn-text');
@@ -954,15 +1107,21 @@ async function submitProdukForm(e) {
     // Gunakan FormData untuk mendukung upload file
     const formData = new FormData();
     if (isEdit) formData.append('id', id);
-    formData.append('name',          document.getElementById('fp-name').value.trim());
-    formData.append('category',      document.getElementById('fp-category').value.trim());
-    formData.append('price',         document.getElementById('fp-price').value);
-    formData.append('description',   document.getElementById('fp-description').value.trim());
-    formData.append('seller',        document.getElementById('fp-seller').value.trim());
-    formData.append('location',      document.getElementById('fp-location').value.trim());
-    formData.append('image_url',     document.getElementById('fp-image').value.trim());
-    formData.append('maps_url',      document.getElementById('fp-maps-url').value.trim());
+    formData.append('name', document.getElementById('fp-name').value.trim());
+    formData.append('category', document.getElementById('fp-category').value.trim());
+    formData.append('price', document.getElementById('fp-price').value);
+    formData.append('description', document.getElementById('fp-description').value.trim());
+    formData.append('seller', document.getElementById('fp-seller').value.trim());
+    formData.append('location', document.getElementById('fp-location').value.trim());
+    formData.append('image_url', document.getElementById('fp-image').value.trim());
+    formData.append('maps_url', document.getElementById('fp-maps-url').value.trim());
     formData.append('whatsapp_link', document.getElementById('fp-wa').value.trim());
+
+    // ── Fix 4: Kirim flag hapus gambar ke backend ───────────────
+    const delFlagEl = document.getElementById('fp-image-deleted');
+    if (isEdit && delFlagEl) {
+      formData.append('image_deleted', delFlagEl.value);
+    }
 
     // File gambar (jika ada)
     const fileInput = document.getElementById('fp-gambar');
@@ -970,7 +1129,7 @@ async function submitProdukForm(e) {
       formData.append('gambar', fileInput.files[0]);
     }
 
-    const res  = await fetch(`${API}?action=${action}`, {
+    const res = await fetch(`${API}?action=${action}`, {
       method: 'POST',
       body: formData, // tidak perlu Content-Type header, browser set otomatis
     });
@@ -1013,7 +1172,7 @@ async function konfirmasiHapus() {
   btnText.textContent = 'Menghapus...';
 
   try {
-    const res  = await fetch(`${API}?action=delete_product`, {
+    const res = await fetch(`${API}?action=delete_product`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: hapusProdukId }),
@@ -1050,7 +1209,7 @@ function bukaModalUserInfo() {
 
 async function fetchKategori() {
   try {
-    const res  = await fetch(`${API}?action=get_categories`);
+    const res = await fetch(`${API}?action=get_categories`);
     const json = await res.json();
     if (json.success) {
       daftarKategori = json.data.categories; // [{id, name}]
@@ -1064,6 +1223,11 @@ async function fetchKategori() {
 }
 
 function bukaModalKategori() {
+  // Reset state edit mode
+  editingKategoriId = null;
+  const btnLabel = document.getElementById('btn-tambah-kategori-label');
+  if (btnLabel) btnLabel.textContent = 'Tambah';
+
   renderDaftarKategori();
   document.getElementById('input-kategori-baru').value = '';
   document.getElementById('kategori-error').classList.add('hidden');
@@ -1089,17 +1253,29 @@ function renderDaftarKategori() {
   }
 
   container.innerHTML = daftarKategori.map(kat => `
-    <div class="flex items-center justify-between bg-gray-50 hover:bg-primary-50 rounded-xl px-4 py-3 transition group">
-      <div class="flex items-center gap-2.5">
-        <div class="w-2 h-2 bg-primary-400 rounded-full"></div>
-        <span class="text-sm font-medium text-gray-700">${kat.name}</span>
+    <div class="flex items-center justify-between bg-gray-50 hover:bg-primary-50 rounded-xl px-4 py-3 transition group" data-id="${kat.id}">
+      <div class="flex items-center gap-2.5 flex-1 min-w-0">
+        <div class="w-2 h-2 bg-primary-400 rounded-full shrink-0"></div>
+        <span id="kat-nama-${kat.id}" class="text-sm font-medium text-gray-700 truncate">${kat.name}</span>
       </div>
-      <button onclick="hapusKategori(${kat.id}, '${kat.name.replace(/'/g, "\\'")}')"
-        class="opacity-0 group-hover:opacity-100 w-7 h-7 bg-red-50 hover:bg-red-100 text-red-400 hover:text-red-600 rounded-lg flex items-center justify-center transition text-xs">
-        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-        </svg>
-      </button>
+      <div class="flex items-center gap-1.5 shrink-0 ml-2">
+        <!-- Tombol Edit -->
+        <button onclick="editKategori(${kat.id}, '${kat.name.replace(/'/g, "\\'")}')"
+          title="Edit kategori"
+          class="w-8 h-8 bg-blue-50 hover:bg-blue-100 text-blue-500 hover:text-blue-700 rounded-lg flex items-center justify-center transition">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+          </svg>
+        </button>
+        <!-- Tombol Hapus (ikon tempat sampah, selalu terlihat, merah) -->
+        <button onclick="bukaModalHapusKategori(${kat.id}, '${kat.name.replace(/'/g, "\\'")}')"
+          title="Hapus kategori"
+          class="w-8 h-8 bg-red-500 hover:bg-red-600 text-white rounded-lg flex items-center justify-center transition shadow-sm">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+        </button>
+      </div>
     </div>
   `).join('');
 }
@@ -1107,6 +1283,7 @@ function renderDaftarKategori() {
 async function tambahKategori() {
   const input    = document.getElementById('input-kategori-baru');
   const errorEl  = document.getElementById('kategori-error');
+  const btnLabel = document.getElementById('btn-tambah-kategori-label');
   const btnTambah = document.getElementById('btn-tambah-kategori');
   const nama = input.value.trim();
 
@@ -1119,10 +1296,39 @@ async function tambahKategori() {
   }
 
   btnTambah.disabled = true;
-  btnTambah.textContent = 'Menyimpan...';
 
+  // ── Fix 3: Jika sedang edit, panggil edit_category ──────────
+  if (editingKategoriId !== null) {
+    try {
+      const res = await fetch(`${API}?action=edit_category`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: editingKategoriId, name: nama }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        input.value = '';
+        editingKategoriId = null;
+        btnLabel.textContent = 'Tambah';
+        await fetchKategori();
+        renderDaftarKategori();
+        tampilkanToast(json.data.message, 'success');
+      } else {
+        errorEl.textContent = json.message;
+        errorEl.classList.remove('hidden');
+      }
+    } catch (err) {
+      errorEl.textContent = 'Koneksi gagal.';
+      errorEl.classList.remove('hidden');
+    } finally {
+      btnTambah.disabled = false;
+    }
+    return;
+  }
+
+  // Mode tambah baru
   try {
-    const res  = await fetch(`${API}?action=add_category`, {
+    const res = await fetch(`${API}?action=add_category`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: nama }),
@@ -1143,35 +1349,64 @@ async function tambahKategori() {
     errorEl.classList.remove('hidden');
   } finally {
     btnTambah.disabled = false;
-    btnTambah.innerHTML = `
-      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-      </svg>
-      Tambah`;
   }
 }
 
-async function hapusKategori(id, nama) {
-  if (!confirm(`Hapus kategori "${nama}"? Produk yang menggunakan kategori ini tidak akan terpengaruh.`)) return;
+// ── Fix 3: Buka modal konfirmasi hapus kategori ─────────────
+function bukaModalHapusKategori(id, nama) {
+  hapusKategoriId   = id;
+  hapusKategoriNama = nama;
+  document.getElementById('hapus-nama-kategori').textContent = `"${nama}"`;
+  bukaModal('modal-hapus-kategori');
+}
+
+// ── Fix 3: Konfirmasi hapus kategori (dipanggil dari modal) ──
+async function konfirmasiHapusKategori() {
+  if (!hapusKategoriId) return;
+  const spinner = document.getElementById('hapus-kat-spinner');
+  const btnText = document.getElementById('hapus-kat-btn-text');
+
+  spinner.classList.remove('hidden');
+  btnText.textContent = 'Menghapus...';
 
   try {
-    const res  = await fetch(`${API}?action=delete_category`, {
+    const res = await fetch(`${API}?action=delete_category`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id: hapusKategoriId }),
     });
     const json = await res.json();
 
     if (json.success) {
+      tutupModal('modal-hapus-kategori');
       await fetchKategori();
       renderDaftarKategori();
       tampilkanToast(json.data.message, 'success');
+      hapusKategoriId   = null;
+      hapusKategoriNama = '';
     } else {
       tampilkanToast(json.message, 'error');
     }
   } catch (err) {
     tampilkanToast('Koneksi gagal.', 'error');
+  } finally {
+    spinner.classList.add('hidden');
+    btnText.textContent = 'Ya, Hapus';
   }
+}
+
+// ── Fix 3: Edit kategori (isi input field untuk rename) ─────
+function editKategori(id, namaLama) {
+  editingKategoriId = id;
+  const input    = document.getElementById('input-kategori-baru');
+  const btnLabel = document.getElementById('btn-tambah-kategori-label');
+  if (input)    { input.value = namaLama; input.focus(); }
+  if (btnLabel) { btnLabel.textContent = 'Perbarui'; }
+}
+
+// Hapus kategori (fungsi lama – tidak lagi pakai confirm(), kini melalui modal)
+async function hapusKategori(id, nama) {
+  bukaModalHapusKategori(id, nama);
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -1227,8 +1462,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // WA send button di detail modal
   document.getElementById('wa-send-btn').addEventListener('click', () => {
     if (!produkAktif) return;
-    const qty    = document.getElementById('wa-qty').value || '1';
-    const nama   = document.getElementById('wa-name').value.trim();
+    const qty = document.getElementById('wa-qty').value || '1';
+    const nama = document.getElementById('wa-name').value.trim();
     const catatan = document.getElementById('wa-note').value.trim();
 
     if (!nama) {

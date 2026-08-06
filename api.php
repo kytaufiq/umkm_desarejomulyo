@@ -14,8 +14,8 @@
 
 // ── Konfigurasi Admin (hard-coded) ──────────────────────────
 define('ADMIN_USERNAME', 'admin');
-define('ADMIN_PASSWORD', 'rejomulyo2024');
-define('ADMIN_WA',       '6281234567890'); // Nomor WA admin untuk ditampilkan ke user
+define('ADMIN_PASSWORD', 'rejomulyo2026');
+define('ADMIN_WA', '+6282282516921'); // Nomor WA admin untuk ditampilkan ke user
 
 // ── Header CORS & Content-Type ───────────────────────────────
 header('Access-Control-Allow-Origin: *');
@@ -39,8 +39,8 @@ if (!file_exists($dbPath)) {
 
 try {
     $pdo = new PDO('sqlite:' . $dbPath);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE,               PDO::ERRMODE_EXCEPTION);
-    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE,    PDO::FETCH_ASSOC);
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
     $pdo->exec("PRAGMA journal_mode=WAL");
 } catch (PDOException $e) {
     jsonError(500, 'Koneksi database gagal: ' . $e->getMessage());
@@ -160,6 +160,14 @@ switch ($action) {
         deleteCategory($body);
         break;
 
+    // ── POST: Edit kategori (admin only) ─────────────────────
+    case 'edit_category':
+        header('Content-Type: application/json; charset=UTF-8');
+        requireMethod('POST');
+        requireAdmin();
+        editCategory($body);
+        break;
+
     default:
         header('Content-Type: application/json; charset=UTF-8');
         jsonError(400, 'Action tidak dikenal: ' . htmlspecialchars($action));
@@ -169,7 +177,8 @@ switch ($action) {
 //  MIGRASI DATABASE
 // ════════════════════════════════════════════════════════════
 
-function migrasiDatabase(PDO $pdo): void {
+function migrasiDatabase(PDO $pdo): void
+{
     // Tambah kolom maps_url jika belum ada
     try {
         $cols = $pdo->query("PRAGMA table_info(products)")->fetchAll(PDO::FETCH_COLUMN, 1);
@@ -195,7 +204,8 @@ function migrasiDatabase(PDO $pdo): void {
             $cats = $pdo->query("SELECT DISTINCT category FROM products WHERE category != '' ORDER BY category ASC")->fetchAll(PDO::FETCH_COLUMN);
             $insKat = $pdo->prepare("INSERT OR IGNORE INTO categories (name) VALUES (?)");
             foreach ($cats as $cat) {
-                if ($cat) $insKat->execute([$cat]);
+                if ($cat)
+                    $insKat->execute([$cat]);
             }
             // Pastikan kategori default tersedia
             $defaultCats = ['Camilan', 'Makanan Tradisional', 'Minuman', 'Kerajinan'];
@@ -215,32 +225,41 @@ function migrasiDatabase(PDO $pdo): void {
 /**
  * GET: Ambil semua produk dengan filter & sort opsional
  */
-function getProducts() {
+function getProducts()
+{
     global $pdo;
 
     $category = $_GET['category'] ?? '';
-    $search   = $_GET['search']   ?? '';
-    $sort     = $_GET['sort']     ?? 'default';
+    $search = $_GET['search'] ?? '';
+    $sort = $_GET['sort'] ?? 'default';
 
-    $sql    = "SELECT * FROM products WHERE 1=1";
+    $sql = "SELECT * FROM products WHERE 1=1";
     $params = [];
 
     if ($category !== '') {
-        $sql      .= " AND category = :category";
+        $sql .= " AND category = :category";
         $params[':category'] = $category;
     }
     if ($search !== '') {
-        $sql      .= " AND (name LIKE :search OR description LIKE :search2 OR seller LIKE :search3)";
-        $params[':search']  = "%{$search}%";
+        $sql .= " AND (name LIKE :search OR description LIKE :search2 OR seller LIKE :search3)";
+        $params[':search'] = "%{$search}%";
         $params[':search2'] = "%{$search}%";
         $params[':search3'] = "%{$search}%";
     }
 
     switch ($sort) {
-        case 'harga-asc':  $sql .= " ORDER BY price ASC";  break;
-        case 'harga-desc': $sql .= " ORDER BY price DESC"; break;
-        case 'nama':       $sql .= " ORDER BY name ASC";   break;
-        default:           $sql .= " ORDER BY id ASC";     break;
+        case 'harga-asc':
+            $sql .= " ORDER BY price ASC";
+            break;
+        case 'harga-desc':
+            $sql .= " ORDER BY price DESC";
+            break;
+        case 'nama':
+            $sql .= " ORDER BY name ASC";
+            break;
+        default:
+            $sql .= " ORDER BY id ASC";
+            break;
     }
 
     $stmt = $pdo->prepare($sql);
@@ -256,16 +275,17 @@ function getProducts() {
     }
 
     jsonSuccess([
-        'products'   => $products,
+        'products' => $products,
         'categories' => $cats,
-        'total'      => count($products),
+        'total' => count($products),
     ]);
 }
 
 /**
  * GET: Cek status login
  */
-function checkAuth() {
+function checkAuth()
+{
     $isAdmin = isset($_SESSION['is_admin']) && $_SESSION['is_admin'] === true;
     jsonSuccess([
         'is_admin' => $isAdmin,
@@ -276,12 +296,13 @@ function checkAuth() {
 /**
  * POST: Login admin
  */
-function loginAdmin(array $body) {
+function loginAdmin(array $body)
+{
     $username = trim($body['username'] ?? '');
     $password = trim($body['password'] ?? '');
 
     if ($username === ADMIN_USERNAME && $password === ADMIN_PASSWORD) {
-        $_SESSION['is_admin']    = true;
+        $_SESSION['is_admin'] = true;
         $_SESSION['admin_login'] = time();
         jsonSuccess(['is_admin' => true, 'message' => 'Login berhasil!']);
     } else {
@@ -292,7 +313,8 @@ function loginAdmin(array $body) {
 /**
  * POST: Logout admin
  */
-function logoutAdmin() {
+function logoutAdmin()
+{
     $_SESSION = [];
     session_destroy();
     jsonSuccess(['is_admin' => false, 'message' => 'Logout berhasil.']);
@@ -301,7 +323,8 @@ function logoutAdmin() {
 /**
  * POST: Tambah produk baru
  */
-function addProduct(array $body) {
+function addProduct(array $body)
+{
     global $pdo;
 
     // Proses upload gambar jika ada file
@@ -328,22 +351,39 @@ function addProduct(array $body) {
 /**
  * POST: Edit produk
  */
-function editProduct(array $body) {
+function editProduct(array $body)
+{
     global $pdo;
 
     $id = intval($body['id'] ?? 0);
-    if ($id <= 0) jsonError(400, 'ID produk tidak valid.');
+    if ($id <= 0)
+        jsonError(400, 'ID produk tidak valid.');
 
     // Cek produk ada & ambil image_url lama
     $check = $pdo->prepare("SELECT id, image_url FROM products WHERE id = ?");
     $check->execute([$id]);
     $existing = $check->fetch();
-    if (!$existing) jsonError(404, 'Produk tidak ditemukan.');
+    if (!$existing)
+        jsonError(404, 'Produk tidak ditemukan.');
 
-    // Proses upload gambar baru jika ada, jika tidak pakai yang lama
-    $imageUrl = handleImageUpload($body['image_url'] ?? '', $existing['image_url']);
+    // Jika admin sengaja menghapus gambar (flag image_deleted=1) tanpa upload baru
+    $imageDeleted = (isset($body['image_deleted']) && intval($body['image_deleted']) === 1);
 
-    $data        = validateProductData($body, $imageUrl);
+    if ($imageDeleted && empty($_FILES['gambar']['name'])) {
+        // Hapus file gambar lokal jika ada
+        if (!empty($existing['image_url']) && strpos($existing['image_url'], 'assets/') === 0) {
+            $filePath = __DIR__ . '/' . $existing['image_url'];
+            if (file_exists($filePath)) {
+                @unlink($filePath);
+            }
+        }
+        $imageUrl = ''; // Kosongkan image_url di database
+    } else {
+        // Proses upload gambar baru jika ada, jika tidak pakai yang lama
+        $imageUrl = handleImageUpload($body['image_url'] ?? '', $existing['image_url']);
+    }
+
+    $data = validateProductData($body, $imageUrl);
     $data[':id'] = $id;
 
     $stmt = $pdo->prepare("
@@ -373,16 +413,19 @@ function editProduct(array $body) {
 /**
  * POST: Hapus produk
  */
-function deleteProduct(array $body) {
+function deleteProduct(array $body)
+{
     global $pdo;
 
     $id = intval($body['id'] ?? 0);
-    if ($id <= 0) jsonError(400, 'ID produk tidak valid.');
+    if ($id <= 0)
+        jsonError(400, 'ID produk tidak valid.');
 
     $check = $pdo->prepare("SELECT id, image_url FROM products WHERE id = ?");
     $check->execute([$id]);
     $product = $check->fetch();
-    if (!$product) jsonError(404, 'Produk tidak ditemukan.');
+    if (!$product)
+        jsonError(404, 'Produk tidak ditemukan.');
 
     // Hapus file gambar lokal jika ada
     if (!empty($product['image_url']) && strpos($product['image_url'], 'assets/') === 0) {
@@ -401,7 +444,8 @@ function deleteProduct(array $body) {
 /**
  * GET: Ambil semua kategori
  */
-function getCategories() {
+function getCategories()
+{
     global $pdo;
     $cats = $pdo->query("SELECT id, name FROM categories ORDER BY name ASC")->fetchAll();
     jsonSuccess(['categories' => $cats]);
@@ -410,17 +454,19 @@ function getCategories() {
 /**
  * POST: Tambah kategori baru
  */
-function addCategory(array $body) {
+function addCategory(array $body)
+{
     global $pdo;
     $name = trim($body['name'] ?? '');
-    if ($name === '') jsonError(422, 'Nama kategori tidak boleh kosong.');
+    if ($name === '')
+        jsonError(422, 'Nama kategori tidak boleh kosong.');
 
     try {
         $stmt = $pdo->prepare("INSERT INTO categories (name) VALUES (?)");
         $stmt->execute([$name]);
         $newId = $pdo->lastInsertId();
         jsonSuccess([
-            'message'  => 'Kategori berhasil ditambahkan!',
+            'message' => 'Kategori berhasil ditambahkan!',
             'category' => ['id' => $newId, 'name' => $name],
         ], 201);
     } catch (PDOException $e) {
@@ -432,15 +478,18 @@ function addCategory(array $body) {
 /**
  * POST: Hapus kategori
  */
-function deleteCategory(array $body) {
+function deleteCategory(array $body)
+{
     global $pdo;
     $id = intval($body['id'] ?? 0);
-    if ($id <= 0) jsonError(400, 'ID kategori tidak valid.');
+    if ($id <= 0)
+        jsonError(400, 'ID kategori tidak valid.');
 
     $check = $pdo->prepare("SELECT id, name FROM categories WHERE id = ?");
     $check->execute([$id]);
     $cat = $check->fetch();
-    if (!$cat) jsonError(404, 'Kategori tidak ditemukan.');
+    if (!$cat)
+        jsonError(404, 'Kategori tidak ditemukan.');
 
     $stmt = $pdo->prepare("DELETE FROM categories WHERE id = ?");
     $stmt->execute([$id]);
@@ -449,9 +498,41 @@ function deleteCategory(array $body) {
 }
 
 /**
+ * POST: Edit kategori
+ */
+function editCategory(array $body)
+{
+    global $pdo;
+    $id   = intval($body['id'] ?? 0);
+    $name = trim($body['name'] ?? '');
+
+    if ($id <= 0)
+        jsonError(400, 'ID kategori tidak valid.');
+    if ($name === '')
+        jsonError(422, 'Nama kategori tidak boleh kosong.');
+
+    $check = $pdo->prepare("SELECT id FROM categories WHERE id = ?");
+    $check->execute([$id]);
+    if (!$check->fetch())
+        jsonError(404, 'Kategori tidak ditemukan.');
+
+    try {
+        $stmt = $pdo->prepare("UPDATE categories SET name = ? WHERE id = ?");
+        $stmt->execute([$name, $id]);
+        jsonSuccess([
+            'message'  => 'Kategori berhasil diperbarui!',
+            'category' => ['id' => $id, 'name' => $name],
+        ]);
+    } catch (PDOException $e) {
+        jsonError(409, 'Kategori "' . htmlspecialchars($name) . '" sudah ada.');
+    }
+}
+
+/**
  * POST: Upload gambar (standalone endpoint)
  */
-function uploadGambar() {
+function uploadGambar()
+{
     if (empty($_FILES['image'])) {
         jsonError(400, 'Tidak ada file yang diupload.');
     }
@@ -467,7 +548,8 @@ function uploadGambar() {
 /**
  * Handle image upload dari $_FILES atau kembalikan URL lama/baru
  */
-function handleImageUpload(string $existingUrl = '', string $fallback = ''): string {
+function handleImageUpload(string $existingUrl = '', string $fallback = ''): string
+{
     // Jika ada file yang diupload
     if (!empty($_FILES['gambar']) && $_FILES['gambar']['error'] === UPLOAD_ERR_OK) {
         return prosesUploadFile($_FILES['gambar']);
@@ -485,12 +567,13 @@ function handleImageUpload(string $existingUrl = '', string $fallback = ''): str
 /**
  * Proses upload file gambar ke assets/products/
  */
-function prosesUploadFile(array $file): string {
+function prosesUploadFile(array $file): string
+{
     $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-    $maxSize      = 5 * 1024 * 1024; // 5MB
+    $maxSize = 5 * 1024 * 1024; // 5MB
 
     // Validasi tipe
-    $finfo    = finfo_open(FILEINFO_MIME_TYPE);
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
     $mimeType = finfo_file($finfo, $file['tmp_name']);
     finfo_close($finfo);
 
@@ -510,7 +593,7 @@ function prosesUploadFile(array $file): string {
     }
 
     // Generate nama file unik
-    $ext      = pathinfo($file['name'], PATHINFO_EXTENSION) ?: 'jpg';
+    $ext = pathinfo($file['name'], PATHINFO_EXTENSION) ?: 'jpg';
     $fileName = uniqid('prod_', true) . '.' . strtolower($ext);
     $destPath = $uploadDir . $fileName;
 
@@ -527,11 +610,13 @@ function prosesUploadFile(array $file): string {
  *         +6281234567890 → 6281234567890
  *         6281234567890 → 6281234567890
  */
-function normalisasiWA(string $wa): string {
+function normalisasiWA(string $wa): string
+{
     // Hapus semua karakter non-digit
     $wa = preg_replace('/\D/', '', $wa);
 
-    if (strlen($wa) === 0) return '';
+    if (strlen($wa) === 0)
+        return '';
 
     // Jika diawali 0 → ganti dengan 62
     if (substr($wa, 0, 1) === '0') {
@@ -546,57 +631,68 @@ function normalisasiWA(string $wa): string {
     return $wa;
 }
 
-function validateProductData(array $body, string $imageUrl = ''): array {
-    $name     = trim($body['name']          ?? '');
-    $category = trim($body['category']      ?? '');
-    $price    = intval($body['price']       ?? 0);
-    $desc     = trim($body['description']   ?? '');
-    $seller   = trim($body['seller']        ?? '');
-    $location = trim($body['location']      ?? '');
-    $wa       = normalisasiWA(trim($body['whatsapp_link'] ?? ''));
-    $mapsUrl  = trim($body['maps_url']      ?? '');
+function validateProductData(array $body, string $imageUrl = ''): array
+{
+    $name = trim($body['name'] ?? '');
+    $category = trim($body['category'] ?? '');
+    $price = intval($body['price'] ?? 0);
+    $desc = trim($body['description'] ?? '');
+    $seller = trim($body['seller'] ?? '');
+    $location = trim($body['location'] ?? '');
+    $wa = normalisasiWA(trim($body['whatsapp_link'] ?? ''));
+    $mapsUrl = trim($body['maps_url'] ?? '');
 
     $errors = [];
-    if ($name     === '') $errors[] = 'Nama produk wajib diisi.';
-    if ($category === '') $errors[] = 'Kategori wajib diisi.';
-    if ($price    <= 0)   $errors[] = 'Harga harus lebih dari 0.';
-    if ($seller   === '') $errors[] = 'Nama penjual wajib diisi.';
-    if ($wa       === '') $errors[] = 'Nomor WhatsApp wajib diisi.';
+    if ($name === '')
+        $errors[] = 'Nama produk wajib diisi.';
+    if ($category === '')
+        $errors[] = 'Kategori wajib diisi.';
+    if ($price <= 0)
+        $errors[] = 'Harga harus lebih dari 0.';
+    if ($seller === '')
+        $errors[] = 'Nama penjual wajib diisi.';
+    if ($wa === '')
+        $errors[] = 'Nomor WhatsApp wajib diisi.';
 
-    if (!empty($errors)) jsonError(422, implode(' ', $errors));
+    if (!empty($errors))
+        jsonError(422, implode(' ', $errors));
 
     return [
-        ':name'          => $name,
-        ':category'      => $category,
-        ':price'         => $price,
-        ':description'   => $desc,
-        ':seller'        => $seller,
-        ':location'      => $location,
-        ':image_url'     => $imageUrl,
+        ':name' => $name,
+        ':category' => $category,
+        ':price' => $price,
+        ':description' => $desc,
+        ':seller' => $seller,
+        ':location' => $location,
+        ':image_url' => $imageUrl,
         ':whatsapp_link' => $wa,
-        ':maps_url'      => $mapsUrl,
+        ':maps_url' => $mapsUrl,
     ];
 }
 
-function requireMethod(string $method): void {
+function requireMethod(string $method): void
+{
     if ($_SERVER['REQUEST_METHOD'] !== $method) {
         jsonError(405, "Method tidak diizinkan. Gunakan {$method}.");
     }
 }
 
-function requireAdmin(): void {
+function requireAdmin(): void
+{
     if (!isset($_SESSION['is_admin']) || $_SESSION['is_admin'] !== true) {
         jsonError(403, 'Akses ditolak. Silakan login sebagai admin terlebih dahulu.');
     }
 }
 
-function jsonSuccess(array $data, int $code = 200): void {
+function jsonSuccess(array $data, int $code = 200): void
+{
     http_response_code($code);
     echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     exit;
 }
 
-function jsonError(int $code, string $message): void {
+function jsonError(int $code, string $message): void
+{
     http_response_code($code);
     echo json_encode(['success' => false, 'message' => $message], JSON_UNESCAPED_UNICODE);
     exit;
